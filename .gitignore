@@ -7,3 +7,5 @@
 !*.yaml
 !*.json
 !*.csv
+
+references\multi-camera-multi-vehicle-tracking-system
