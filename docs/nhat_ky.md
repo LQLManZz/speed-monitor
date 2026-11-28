@@ -2,6 +2,19 @@
 
 Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết quả / vấn đề · việc tiếp theo.
 
+## 2026-11-28
+- **Đã làm:**
+  - Đọc kết quả notebook 02 (chạy ngày 27): sửa 1415 box nháp thành 1254 box gốc cho 30 ảnh; train/val đã được gán lại bằng `yolo26x_sahi`, conf 0.25.
+  - Phát hiện lỗi chỉ số: mAP tính cả lớp bicycle chỉ có 1 box, làm `yolo26x_sahi` lên đầu bảng sai. Sửa notebook (lớp < 10 box không tính vào mAP), tính lại trên dữ liệu Drive: `yolo26x` 0.793 > `yolo11x_sahi` 0.776 > `yolo26x_sahi` 0.766 > `rfdetr_large` 0.693 > `yolo11x` 0.665. Tắt log SAHI in lặp lại.
+  - Quyết định giữ nhãn `yolo26x_sahi` đã gán (recall cao nhất, F1 ngang `yolo26x`).
+- **Tiếp theo:** chạy lại notebook 01 bước 7–8 → rà soát nhãn test còn lại (279 ảnh) → GĐ 2b fine-tune.
+
+## 2026-11-27
+- **Đã làm:**
+  - Chạy lần 1 notebook 02 trên Colab: chọn 30 ảnh benchmark, dừng ở bước nhập nhãn gốc như dự kiến.
+  - Gán tay 30 ảnh từ đầu mất 2–3 giờ, quá lâu. Đổi notebook 02: chạy 5 model **trước**, gộp dự đoán kiểu bỏ phiếu (≥ 2 model đồng ý) thành nhãn nháp `benchmark_cvat_nhap.zip`, người làm chỉ cần sửa. Bước nhập nhãn có in thống kê số box đã sửa / giữ nguyên. Đã test local.
+- **Tiếp theo:** chạy lại notebook 02 (khoảng 10 phút) → sửa `benchmark_cvat_nhap.zip` trên CVAT → `gt_yolo.zip` → chạy lại để có bảng so sánh.
+
 ## 2026-11-26 (tối)
 - **Đã làm:**
   - Chạy notebook 01 trên Colab T4 với đủ 17 video: không lỗi; 2347 ảnh (train 1721 / val 317 / test 309), 64 785 box tự động.

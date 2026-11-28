@@ -4,7 +4,7 @@
 **Pipeline:** Object Detection → Multi-Object Tracking → hiệu chỉnh pixel→mét (homography) → tính tốc độ.
 **Môi trường:** VS Code + extension Colab (GPU T4), dữ liệu qua Google Drive `MyDrive/Object-Detection-Vehicle-Trajectory`.
 
-Cập nhật lần cuối: 2026-11-26
+Cập nhật lần cuối: 2026-11-27
 
 ## Trạng thái các giai đoạn
 
@@ -13,7 +13,7 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 | # | Giai đoạn | Trạng thái | Tài liệu chi tiết | Ghi chú |
 |---|---|---|---|---|
 | 1 | Xử lý dữ liệu & chia tập | 🟨 | [01_xu_ly_du_lieu.md](01_xu_ly_du_lieu.md) | Đã chạy Colab đủ 17 video (2347 ảnh, 64 785 box tự động); chờ rà soát nhãn |
-| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | Notebook 02 so sánh model gán nhãn đã viết; chờ 30 ảnh nhãn tay |
+| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. Tiếp: 2b fine-tune |
 | 3 | Chọn thuật toán Multi-Object Tracking | ⬜ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | Cần detector từ GĐ 2 |
 | 4 | Hiệu chỉnh & ước lượng tốc độ | ⬜ | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Cần file calibration đã điền |
 | 5 | Tối ưu thời gian thực & demo | ⬜ | – | Đo FPS end-to-end, xuất video demo |

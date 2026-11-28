@@ -23,8 +23,9 @@ Cập nhật lần cuối: 2026-11-26
 - [x] Chạy notebook trên Colab (T4) với đủ 17 video – 2026-11-26, không lỗi
 - [x] Xoá `data/` ở máy local (đã đối chiếu đủ 17 video trên Drive, chuyển vào Thùng rác)
 - [ ] Xem preview, xác nhận cột `usable_for_speed` trong `metadata/scenes.csv` (đặc biệt `IMG_0171`, `IMG_0172`, nhóm A)
-- [ ] Gán nhãn tay 30 ảnh benchmark + chạy notebook 02 để chọn model gán nhãn (xem [02_object_detection.md](02_object_detection.md))
-- [ ] Rà soát nhãn tập **test** (100%) trên CVAT → `nhapNhanDaSua(...)`
+- [x] Sửa nhãn nháp 30 ảnh benchmark + chạy notebook 02 để chọn model gán nhãn (xem [02_object_detection.md](02_object_detection.md)) – 2026-11-27; 30 ảnh test đã có nhãn gốc, train/val gán lại bằng `yolo26x_sahi`
+- [ ] Chạy lại bước 7–8 (zip export + thống kê theo nhãn mới)
+- [ ] Rà soát nhãn tập **test** (279 ảnh còn lại) trên CVAT → `nhapNhanDaSua(...)`
 - [ ] Rà soát nhãn train/val (ít nhất lấy mẫu ~20%, sửa lỗi hệ thống)
 - [ ] Chạy lại bước 8, ghi số liệu thống kê vào bảng dưới
 - [ ] Điền `metadata/calibration/*.json` cho video dùng đo tốc độ
