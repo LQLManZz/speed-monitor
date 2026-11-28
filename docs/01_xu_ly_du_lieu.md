@@ -24,7 +24,8 @@ Cập nhật lần cuối: 2026-11-26
 - [x] Xoá `data/` ở máy local (đã đối chiếu đủ 17 video trên Drive, chuyển vào Thùng rác)
 - [ ] Xem preview, xác nhận cột `usable_for_speed` trong `metadata/scenes.csv` (đặc biệt `IMG_0171`, `IMG_0172`, nhóm A)
 - [x] Sửa nhãn nháp 30 ảnh benchmark + chạy notebook 02 để chọn model gán nhãn (xem [02_object_detection.md](02_object_detection.md)) – 2026-11-27; 30 ảnh test đã có nhãn gốc, train/val gán lại bằng `yolo26x_sahi`
-- [ ] Chạy lại bước 7–8 (zip export + thống kê theo nhãn mới)
+- [x] Chạy lại bước 7 (zip export theo nhãn mới) – 2026-11-28
+- [x] Chạy lại bước 8 (thống kê) – 2026-11-28, định dạng OK (bảng "Nhãn hiện tại" bên dưới)
 - [ ] Rà soát nhãn tập **test** (279 ảnh còn lại) trên CVAT → `nhapNhanDaSua(...)`
 - [ ] Rà soát nhãn train/val (ít nhất lấy mẫu ~20%, sửa lỗi hệ thống)
 - [ ] Chạy lại bước 8, ghi số liệu thống kê vào bảng dưới
@@ -52,6 +53,16 @@ Cập nhật lần cuối: 2026-11-26
 | Auto-label YOLO11x COCO + rà soát tay | Nhanh hơn gán nhãn từ đầu; COCO đã có đủ lớp xe |
 | 5 lớp: bicycle, car, motorcycle, bus, truck | Theo lớp COCO có sẵn; xem lại sau khi có thống kê |
 | Chạy trên Colab qua VS Code, dữ liệu qua Drive | Máy local chỉ có GTX 1650 4GB |
+
+## Nhãn hiện tại (2026-11-28): train/val nhãn nháp `yolo26x_sahi` conf 0.25; test = YOLO11x + 30 ảnh nhãn chuẩn
+
+| Tập | Số ảnh | Ảnh rỗng | Số box | bicycle | car | motorcycle | bus | truck |
+|---|---|---|---|---|---|---|---|---|
+| train | 1721 | 0 | 65 664 | 188 | 25 164 | 35 253 | 1 291 | 3 768 |
+| val | 317 | 0 | 11 307 | 77 | 4 088 | 6 097 | 285 | 760 |
+| test | 309 | 0 | 8 865 | 18 | 3 213 | 5 323 | 18 | 293 |
+
+So với nhãn YOLO11x cũ, train có thêm **+36% box** (48 343 → 65 664), phần lớn là xe nhỏ ở xa. bicycle tăng từ 65 lên 188, bus từ 787 lên 1 291. Test vẫn là nhãn YOLO11x cũ, trừ 30 ảnh benchmark.
 
 ## Kết quả chạy Colab lần 1 (2026-11-26, nhãn tự động YOLO11x – CHƯA rà soát)
 
@@ -85,6 +96,7 @@ Trung bình ~28 xe/ảnh. Bước lọc ảnh trùng chỉ bỏ 1 ảnh, vì đ�
 | 2026-11-26 | Video test bị mất 3 s cuối (khoảng bỏ train/val áp cả cho test) | Chỉ áp khoảng bỏ cho video train |
 | 2026-11-26 | Nguồn 720p `yuvj420p` vẫn giữ full range sau chuẩn hoá | Thêm `scale=out_range=tv` + `-color_range tv` |
 | 2026-11-26 | Tham số `half` của Ultralytics bị deprecated | Bỏ tham số |
+| 2026-11-28 | Bước 8 lỗi `NameError: ketQuaChia` khi chỉ chạy bước 7–8 | Bước 8 tự đọc `split.json` nếu chưa có biến |
 
 ## Lưu ý khi chạy
 - Chuẩn hoá video HDR 1080p mất vài phút mỗi video; bị ngắt thì chạy lại từ đầu, bước đã xong tự bỏ qua.

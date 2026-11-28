@@ -45,10 +45,14 @@ Nhãn nháp gộp: lấy box conf ≥ 0.3 của mọi model; box nào được �
 Lưu ý khi đọc kết quả: 30 ảnh × ~28 xe ≈ 800 box. Đủ để so sánh `car` và `motorcycle`; `bus` và `bicycle` quá ít box nên không tin được AP của 2 lớp này.
 
 ## 2b. Checklist huấn luyện detector thời gian thực
-- [ ] Chốt mục tiêu chỉ số ở trên
-- [ ] Đánh giá baseline: model COCO pretrained (chưa fine-tune) trên tập test
-- [ ] Liệt kê ứng viên và so sánh (bảng dưới)
-- [ ] Fine-tune ứng viên tốt nhất trên `data/dataset.yaml`
+Notebook: [`03_finetune_detector.ipynb`](../notebook-colab/03_finetune_detector.ipynb). Mặc định fine-tune YOLO26s @1280, 60 epoch, dừng sớm sau 15 epoch. Kết quả train lưu thẳng lên Drive `runs/<tên>`, Colab ngắt thì chạy lại để train tiếp. Model được chấm trên 30 ảnh nhãn chuẩn bằng đúng hàm chỉ số của notebook 02.
+
+- [x] Viết notebook 03 + chạy thử local (YOLO26n, 1 epoch, CPU) – 2026-11-28
+- [ ] Chạy notebook 03 trên Colab (YOLO26s @1280)
+- [ ] Chốt mục tiêu chỉ số ở trên (sau khi có số đầu tiên)
+- [x] Đánh giá baseline: model COCO chưa fine-tune trên 30 ảnh chuẩn (notebook 02 + notebook 03 BƯỚC 3)
+- [ ] So sánh s / m và imgsz 640 / 960 / 1280 (độ chính xác vs FPS, notebook 03 BƯỚC 4)
+- [ ] Fine-tune ứng viên tốt nhất
 - [ ] Đánh giá trên test, phân tích lỗi theo lớp / kích thước xe / nhóm video
 - [ ] Lưu trọng số vào `model/` + ghi cấu hình train
 - [ ] Đạt mốc **M2**

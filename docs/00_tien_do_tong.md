@@ -13,7 +13,7 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 | # | Giai đoạn | Trạng thái | Tài liệu chi tiết | Ghi chú |
 |---|---|---|---|---|
 | 1 | Xử lý dữ liệu & chia tập | 🟨 | [01_xu_ly_du_lieu.md](01_xu_ly_du_lieu.md) | Đã chạy Colab đủ 17 video (2347 ảnh, 64 785 box tự động); chờ rà soát nhãn |
-| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. Tiếp: 2b fine-tune |
+| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. 2b: notebook 03 fine-tune YOLO26s đã viết, chờ chạy Colab |
 | 3 | Chọn thuật toán Multi-Object Tracking | ⬜ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | Cần detector từ GĐ 2 |
 | 4 | Hiệu chỉnh & ước lượng tốc độ | ⬜ | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Cần file calibration đã điền |
 | 5 | Tối ưu thời gian thực & demo | ⬜ | – | Đo FPS end-to-end, xuất video demo |

@@ -2,6 +2,14 @@
 
 Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết quả / vấn đề · việc tiếp theo.
 
+## 2026-11-28 (chiều)
+- **Đã làm:**
+  - Chạy lại notebook 01 bước 7: zip export đã có nhãn mới. Bước 8 lỗi `NameError: ketQuaChia` khi chạy riêng (biến tạo ở bước 4) → sửa: tự đọc lại `split.json`. `stats.csv` vẫn là số cũ, cần chạy lại bước 8.
+  - Viết notebook 03 fine-tune YOLO26s @1280: chép dataset xuống ổ local, train lưu lên Drive (tự train tiếp nếu Colab ngắt), chấm điểm trên 30 ảnh chuẩn so với COCO gốc và các model notebook 02, điểm theo từng video, FPS + độ chính xác ở imgsz 640/960/1280, lưu `model/<tên>.pt` + `.json`. Chạy thử local OK.
+  - Lỗi bắt được khi test: ultralytics 8.4 gọi `resume` trên lần train đã xong **không báo lỗi** mà lặng lẽ train mới → kiểm tra `epoch == -1` trong `last.pt` trước khi resume.
+  - Chạy lại notebook 01 bước 8 (bản đã sửa): định dạng OK; train 65 664 box (+36% so với nhãn YOLO11x), val 11 307, test 8 865.
+- **Tiếp theo:** chạy notebook 03 trên Colab (~2–3 giờ) → ghi kết quả.
+
 ## 2026-11-28
 - **Đã làm:**
   - Đọc kết quả notebook 02 (chạy ngày 27): sửa 1415 box nháp thành 1254 box gốc cho 30 ảnh; train/val đã được gán lại bằng `yolo26x_sahi`, conf 0.25.
