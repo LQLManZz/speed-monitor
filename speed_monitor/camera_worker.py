@@ -9,7 +9,9 @@ import cv2
 from . import config
 from .camera_model import CalibParams
 from .pipeline import SpeedPipeline
+from .presets import source_key
 from .recorder import Recorder
+from .session_log import SessionLog, build_summary
 from .video_source import (VideoStream, fit_to_box, resize_to_width, resolve_source)
 
 
@@ -34,6 +36,7 @@ class CameraWorker:
         self.pipeline = None
         self.status = WorkerStatus()
         self.params = (params or CalibParams()).clamped()    # hệ số hiệu chỉnh, giao diện cập nhật bất cứ lúc nào
+        self.preset_name = ""                                 # tên bộ hệ số đang dùng (ghi vào CSV)
         self.device_text = ""         # GPU hay CPU đang dùng (hiện trên giao diện)
 
         self.latest_frame = None      # ảnh RGB để giao diện hiển thị
@@ -106,15 +109,20 @@ class CameraWorker:
     def _run(self, source_text):
         stream = None
         self._recorder = None
+        session = None
+        status, video_t = "het_video", 0.0
         try:
             self._publish("loading", "Đang nạp mô hình...")
             if self.pipeline is None:
                 self.pipeline = SpeedPipeline()
             self.device_text = getattr(self.pipeline.detector, "device_text", "")
-            self._recorder = Recorder()
+            self._recorder = Recorder(preset_name=self.preset_name)
             self.pipeline.recorder = self._recorder
             self.pipeline.params = self.params
             self.pipeline.reset()
+            session = SessionLog(self._recorder.path.with_suffix(".json"), source=source_key(source_text),
+                                 csv_name=self._recorder.path.name, preset_name=self.preset_name,
+                                 params=self.params)
 
             stream = VideoStream(resolve_source(source_text))
             t0, fps_ema, last = time.monotonic(), 0.0, time.monotonic()
@@ -134,6 +142,9 @@ class CameraWorker:
 
                 frame = resize_to_width(frame, config.PROCESS_WIDTH)
                 self.pipeline.params = self.params
+                self._recorder.preset_name = self.preset_name
+                session.observe(self.params, self.preset_name, t)
+                video_t = t
                 annotated, _ = self.pipeline.process(frame, t)
 
                 now = time.monotonic()
@@ -145,11 +156,19 @@ class CameraWorker:
                 self._publish_frame(annotated)
                 self._publish("running", fps=fps_ema)
 
+            if self._stop.is_set():
+                status = "dung"
             self._publish("stopped", "Đã dừng")
         except Exception as exc:                       # hiển thị lỗi lên giao diện
             traceback.print_exc()
+            status = "loi"
             self._publish("error", str(exc))
         finally:
+            if session is not None:
+                try:
+                    session.finish(build_summary(self.pipeline), status, video_t)
+                except Exception:                      # ghi log phụ không được làm hỏng việc dọn dẹp
+                    traceback.print_exc()
             if stream is not None:
                 stream.release()
             if self._recorder is not None:

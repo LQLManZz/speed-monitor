@@ -11,7 +11,7 @@ from . import config
 
 HEADER = ["thoi_diem_s", "id", "loai_xe", "huong", "t_vao_vung_s", "t_ra_vung_s",
           "thoi_gian_trong_vung_s", "quang_duong_m", "toc_do_kmh", "do_cao_cam_m",
-          "h_tu_dong", "hop_le"]
+          "h_tu_dong", "hop_le", "bo_he_so", "goc_cui_do", "hfov_do", "k"]
 LOST_HEADER = ["id", "loai_xe", "ly_do"]
 
 
@@ -28,7 +28,8 @@ def _unique(path):
 
 
 class Recorder:
-    def __init__(self, path=None):
+    def __init__(self, path=None, preset_name=""):
+        self.preset_name = preset_name          # tên bộ hệ số đang dùng, ghi vào mỗi dòng CSV
         if path is None:
             now = datetime.now()
             path = _unique(config.day_log_dir(now) / f"speed_{now:%H-%M-%S}.csv")
@@ -47,7 +48,8 @@ class Recorder:
             f"{record.t_exit:.3f}", record.track_id, record.class_name, record.direction,
             f"{record.t_enter:.3f}", f"{record.t_exit:.3f}", f"{record.transit_s:.3f}",
             f"{record.distance_m:.2f}", f"{record.speed_kmh:.2f}", f"{record.height_m:.2f}",
-            int(record.auto_height), int(record.valid)])
+            int(record.auto_height), int(record.valid), self.preset_name,
+            f"{record.pitch_deg:.2f}", f"{record.hfov_deg:.2f}", f"{record.k:.3f}"])
         self._file.flush()          # ghi ngay để mở file theo dõi được trong lúc đang chạy
 
     def write_lost(self, track_id, class_name, reason):

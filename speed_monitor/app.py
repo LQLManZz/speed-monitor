@@ -1,5 +1,6 @@
 """Cửa sổ duy nhất: cột trái = nguồn, tab Log, tab Hệ số (chỉnh tay); cột phải = video (chiếm phần lớn)."""
 import tkinter as tk
+from tkinter import messagebox
 
 import customtkinter as ctk
 from PIL import Image, ImageTk
@@ -7,6 +8,7 @@ from PIL import Image, ImageTk
 from . import config
 from .camera_model import CalibParams
 from .camera_worker import CameraWorker
+from .presets import DEFAULT_ENTRY, PresetStore, same_video_warning, source_key
 
 STATE_TEXT = {"idle": "Chưa chạy", "loading": "Đang nạp mô hình...", "stopped": "Đã dừng"}
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
@@ -18,12 +20,19 @@ STATE_LABELS = {"thong thoang": "Thông thoáng", "dong": "Đông", "ket": "Kẹ
 LEFT_PANEL_W = 400
 TAB_LOG, TAB_PARAMS = "Log", "Hệ số"
 
-# (khóa, nhãn, nhỏ nhất, lớn nhất, số bước, định dạng, gợi ý) theo thứ tự ảnh hưởng tới tốc độ
-SLIDERS = [
-    ("k", "Hệ số chung k", 0.5, 1.5, 100, "{:.2f}", "tốc độ ∝ k (tăng 10% -> tốc độ tăng 10%)"),
-    ("height_m", "Độ cao camera H (khi nhập tay)", 1.0, 40.0, 390, "{:.1f} m", "tốc độ ∝ H"),
-    ("pitch_deg", "Góc cúi camera", 0.0, 60.0, 240, "{:.1f}°", "căn đường chân trời xanh lơ cho khớp ảnh"),
-    ("hfov_deg", "Góc nhìn ngang HFOV", 30.0, 120.0, 90, "{:.0f}°", "điện thoại thường 60 - 70°"),
+# (khóa, nhãn, nhỏ nhất, lớn nhất, số bước, định dạng, gợi ý)
+# 3 hệ số cần chỉnh: hai thông số camera và một hệ số bù cuối cùng
+MAIN_SLIDERS = [
+    ("pitch_deg", "Góc cúi camera", 0.0, 60.0, 240, "{:.1f}°",
+     "kéo cho đường nét đứt xanh lơ (chân trời) khớp điểm hội tụ của đường"),
+    ("hfov_deg", "Góc nhìn ngang HFOV", 30.0, 120.0, 90, "{:.0f}°",
+     "thông số của camera, điện thoại thường 65 - 75°"),
+    ("k", "Hệ số bù k", 0.5, 1.5, 100, "{:.2f}",
+     "chỉnh cuối cùng: k = tốc độ thật / tốc độ đo"),
+]
+# Hệ số nâng cao: giá trị mặc định đã hợp lý, thường không cần đổi
+ADVANCED_SLIDERS = [
+    ("height_m", "Độ cao camera H (khi nhập tay)", 1.0, 40.0, 390, "{:.1f} m", "tốc độ tỉ lệ thuận với H"),
     ("zone_top_pct", "Vùng đo - cạnh trên (xa)", 0.0, 100.0, 100, "{:.0f}%", "0 = mép dưới khung hình"),
     ("zone_bottom_pct", "Vùng đo - cạnh dưới (gần)", 0.0, 100.0, 100, "{:.0f}%", "xe ở xa nhỏ nên sai số lớn"),
 ]
@@ -43,6 +52,13 @@ class App(ctk.CTk):
         self._last_log_text = None
         self._sliders = {}
         self._width_entries = {}
+        self.store = PresetStore()
+        self.current_preset = DEFAULT_ENTRY        # mục đang chọn trong danh sách bộ hệ số
+        self._baseline = self.params.copy()        # giá trị đã lưu của mục đang chọn, để biết "đã chỉnh, chưa lưu"
+        self._current_meta = {}
+        self._last_source_key = None
+        self._dialog = None
+        self.worker.preset_name = "mac_dinh"
 
         # Cột 0 = panel trái (cố định), cột 1 = video (giãn hết phần còn lại)
         self.grid_columnconfigure(0, weight=0)
@@ -52,6 +68,8 @@ class App(ctk.CTk):
         self._build_left_panel()
         self._build_video()
         self._sync_widgets()
+        self._refresh_preset_menu()
+        self._update_dirty()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._after_id = self.after(config.UI_REFRESH_MS, self._tick)
@@ -77,6 +95,8 @@ class App(ctk.CTk):
         self.log_box.pack(fill="both", expand=True)
         self.log_box.configure(state="disabled")
         self._build_params_tab(self.tabs.tab(TAB_PARAMS))
+        for label in (self.info_label, self.preset_note, self.note_label):
+            label.grid_remove()
 
     def _build_source_row(self, parent):
         box = ctk.CTkFrame(parent, fg_color="transparent")
@@ -108,35 +128,73 @@ class App(ctk.CTk):
         scroll = ctk.CTkScrollableFrame(tab, fg_color="transparent")
         scroll.pack(fill="both", expand=True)
         scroll.grid_columnconfigure(0, weight=1)
+        self._scroll = scroll
         row = 0
+
+        bar = ctk.CTkFrame(scroll, fg_color="transparent")
+        bar.grid(row=row, column=0, sticky="ew", pady=(0, 4))
+        bar.grid_columnconfigure(0, weight=1)
+        self.preset_menu = ctk.CTkOptionMenu(bar, values=[DEFAULT_ENTRY], command=self._on_pick_preset)
+        self.preset_menu.grid(row=0, column=0, sticky="ew", padx=(4, 4))
+        ctk.CTkButton(bar, text="↺ Gốc", width=64, fg_color="gray50",
+                      command=self._reset_to_factory).grid(row=0, column=1, padx=(0, 4))
+        row += 1
+        buttons = ctk.CTkFrame(scroll, fg_color="transparent")
+        buttons.grid(row=row, column=0, sticky="ew", pady=(0, 2))
+        ctk.CTkButton(buttons, text="Lưu làm mặc định", height=28, width=130,
+                      command=self._save_default).grid(row=0, column=0, padx=(4, 4))
+        ctk.CTkButton(buttons, text="Lưu thành...", height=28, width=92,
+                      command=self._open_save_dialog).grid(row=0, column=1, padx=(0, 4))
+        self.delete_btn = ctk.CTkButton(buttons, text="Xóa", height=28, width=50, fg_color="gray50",
+                                        command=self._delete_preset)
+        self.delete_btn.grid(row=0, column=2)
+        row += 1
+        self.dirty_label = ctk.CTkLabel(scroll, text="", anchor="w", text_color=("#b26a00", "#ffb74d"))
+        self.dirty_label.grid(row=row, column=0, sticky="ew", padx=4)
+        row += 1
+        self.preset_note = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
+                                        wraplength=LEFT_PANEL_W - 60, text_color=("#b00020", "#ff8a80"))
+        self.preset_note.grid(row=row, column=0, sticky="ew", padx=4)
+        row += 1
+        self.note_label = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
+                                       wraplength=LEFT_PANEL_W - 60)
+        self.note_label.grid(row=row, column=0, sticky="ew", padx=4, pady=(0, 6))
+        row += 1
 
         self.info_label = ctk.CTkLabel(scroll, text="", anchor="w", justify="left",
                                        wraplength=LEFT_PANEL_W - 60, font=ctk.CTkFont(weight="bold"))
-        self.info_label.grid(row=row, column=0, sticky="ew", padx=4, pady=(0, 6))
+        self.info_label.grid(row=row, column=0, sticky="ew", padx=4, pady=(0, 8))
         row += 1
 
-        self.auto_switch = ctk.CTkSwitch(scroll, text="Tự động độ cao H (từ bề rộng xe)",
+        for spec in MAIN_SLIDERS:
+            row = self._add_slider(scroll, row, spec)
+
+        self.adv_switch = ctk.CTkSwitch(scroll, text="Hiện hệ số nâng cao (thường không cần chỉnh)",
+                                        command=self._toggle_advanced)
+        self.adv_switch.grid(row=row, column=0, sticky="w", padx=4, pady=(6, 4))
+        row += 1
+
+        self.advanced = ctk.CTkFrame(scroll, fg_color="transparent")
+        self.advanced.grid(row=row, column=0, sticky="ew")
+        self.advanced.grid_columnconfigure(0, weight=1)
+        row += 1
+        self._build_advanced(self.advanced)
+        self.advanced.grid_remove()                      # mặc định ẩn
+
+
+    def _build_advanced(self, frame):
+        row = 0
+        self.auto_switch = ctk.CTkSwitch(frame, text="Tự động độ cao H (từ bề rộng xe)",
                                          command=self._on_auto)
         self.auto_switch.grid(row=row, column=0, sticky="w", padx=4, pady=(0, 6))
         row += 1
-
-        for key, label, low, high, steps, fmt, hint in SLIDERS:
-            title = ctk.CTkLabel(scroll, text="", anchor="w")
-            title.grid(row=row, column=0, sticky="ew", padx=4)
-            slider = ctk.CTkSlider(scroll, from_=low, to=high, number_of_steps=steps,
-                                   command=lambda v, k=key: self._on_slider(k, v))
-            slider.grid(row=row + 1, column=0, sticky="ew", padx=4)
-            ctk.CTkLabel(scroll, text=hint, anchor="w", text_color=("#666666", "#aaaaaa"),
-                         font=ctk.CTkFont(size=11)).grid(row=row + 2, column=0, sticky="ew", padx=4,
-                                                         pady=(0, 6))
-            self._sliders[key] = (slider, title, label, fmt)
-            row += 3
-
-        ctk.CTkLabel(scroll, text="Bề rộng thật của xe (m) - thước đo tỉ lệ", anchor="w",
+        for spec in ADVANCED_SLIDERS:
+            row = self._add_slider(frame, row, spec)
+        ctk.CTkLabel(frame, text="Bề rộng thật của xe (m) - cố định theo Table 1 của bài báo", anchor="w",
                      font=ctk.CTkFont(weight="bold")).grid(row=row, column=0, sticky="ew", padx=4,
                                                            pady=(4, 2))
         row += 1
-        grid = ctk.CTkFrame(scroll, fg_color="transparent")
+        grid = ctk.CTkFrame(frame, fg_color="transparent")
         grid.grid(row=row, column=0, sticky="ew", padx=4)
         for i, name in enumerate(config.VEHICLE_WIDTH_M):
             ctk.CTkLabel(grid, text=CLASS_LABELS.get(name, name), width=60, anchor="w").grid(
@@ -146,16 +204,38 @@ class App(ctk.CTk):
             entry.bind("<Return>", lambda e: self._apply_widths())
             entry.bind("<FocusOut>", lambda e: self._apply_widths())
             self._width_entries[name] = entry
-        row += 1
-        self.note_label = ctk.CTkLabel(scroll, text="", anchor="w", text_color=("#b00020", "#ff8a80"))
-        self.note_label.grid(row=row, column=0, sticky="ew", padx=4)
-        row += 1
 
-        buttons = ctk.CTkFrame(scroll, fg_color="transparent")
-        buttons.grid(row=row, column=0, sticky="ew", padx=4, pady=(6, 10))
-        ctk.CTkButton(buttons, text="Lưu hệ số", width=110, command=self._save).grid(row=0, column=0, padx=(0, 8))
-        ctk.CTkButton(buttons, text="Mặc định", width=110, fg_color="gray50",
-                      command=self._reset_defaults).grid(row=0, column=1)
+    def _add_slider(self, parent, row, spec):
+        key, label, low, high, steps, fmt, hint = spec
+        title = ctk.CTkLabel(parent, text="", anchor="w")
+        title.grid(row=row, column=0, sticky="ew", padx=4)
+        slider = ctk.CTkSlider(parent, from_=low, to=high, number_of_steps=steps,
+                               command=lambda v, k=key: self._on_slider(k, v))
+        slider.grid(row=row + 1, column=0, sticky="ew", padx=4)
+        ctk.CTkLabel(parent, text=hint, anchor="w", justify="left", wraplength=LEFT_PANEL_W - 70,
+                     text_color=("#666666", "#aaaaaa"),
+                     font=ctk.CTkFont(size=11)).grid(row=row + 2, column=0, sticky="ew", padx=4,
+                                                     pady=(0, 8))
+        self._lock_wheel(slider)
+        self._sliders[key] = (slider, title, label, fmt)
+        return row + 3
+
+    def _lock_wheel(self, slider):
+        """Chặn lăn chuột làm đổi giá trị thanh trượt (chỉ nhấp hoặc kéo mới đổi); lăn chuột trên thanh
+        trượt thì cuộn tab như bình thường."""
+        def scroll_units(units):
+            self._scroll._parent_canvas.yview_scroll(units, "units")
+            return "break"
+
+        slider._canvas.bind("<MouseWheel>", lambda e: scroll_units(-2 if e.delta > 0 else 2))
+        slider._canvas.bind("<Button-4>", lambda e: scroll_units(-2))
+        slider._canvas.bind("<Button-5>", lambda e: scroll_units(2))
+
+    def _toggle_advanced(self):
+        if self.adv_switch.get():
+            self.advanced.grid()
+        else:
+            self.advanced.grid_remove()
 
     # ---------------- đồng bộ giữa hệ số và giao diện ----------------
     def _sync_widgets(self):
@@ -175,6 +255,22 @@ class App(ctk.CTk):
     def _push(self):
         self.params = self.params.clamped()
         self.worker.set_params(self.params)
+        self._update_dirty()
+
+    @staticmethod
+    def _set_label(label, text):
+        """Đặt nội dung nhãn; nhãn rỗng thì ẩn để không chiếm chỗ."""
+        if label.cget("text") != text:
+            label.configure(text=text)
+        if text:
+            label.grid()
+        else:
+            label.grid_remove()
+
+    def _notify(self, text, ok=False):
+        color = ("#1b5e20", "#a5d6a7") if ok else ("#b00020", "#ff8a80")
+        self.note_label.configure(text_color=color)
+        self._set_label(self.note_label, text)
 
     def _on_slider(self, key, value):
         setattr(self.params, key, float(value))
@@ -187,31 +283,144 @@ class App(ctk.CTk):
         self._push()
 
     def _apply_widths(self):
+        """Đọc các ô bề rộng xe; trả về False (và báo lỗi) nếu có giá trị không hợp lệ."""
         new = {}
+        low, high = config.LIMITS["width_m"]
         for name, entry in self._width_entries.items():
             try:
                 value = float(entry.get().replace(",", "."))
-                low, high = config.LIMITS["width_m"]
                 if not low <= value <= high:
                     raise ValueError
                 new[name] = value
             except ValueError:
-                self.note_label.configure(text=f"Bề rộng phải nằm trong {config.LIMITS['width_m'][0]:g} - "
-                                               f"{config.LIMITS['width_m'][1]:g} m")
-                return
-        self.note_label.configure(text="")
-        self.params.widths.update(new)
-        self._push()
+                self._notify(f"Bề rộng xe phải nằm trong {low:g} - {high:g} m")
+                return False
+        if any(self.params.widths.get(n) != v for n, v in new.items()):
+            self.params.widths.update(new)
+            self._push()
+        return True
 
-    def _save(self):
-        self._apply_widths()
-        path = self.params.save()
-        self.note_label.configure(text=f"Đã lưu: {path.name}", text_color=("#1b5e20", "#a5d6a7"))
+    # ---------------- bộ hệ số ----------------
+    def _preset_label(self):
+        return "mac_dinh" if self.current_preset == DEFAULT_ENTRY else self.current_preset
 
-    def _reset_defaults(self):
+    def _refresh_preset_menu(self):
+        self.preset_menu.configure(values=[DEFAULT_ENTRY] + self.store.names())
+        self.preset_menu.set(self.current_preset)
+        self.delete_btn.configure(state="disabled" if self.current_preset == DEFAULT_ENTRY else "normal")
+
+    def _update_dirty(self):
+        dirty = self.params.clamped() != self._baseline.clamped()
+        self.dirty_label.configure(text="● đã chỉnh, chưa lưu" if dirty else "")
+
+    def _load_into_ui(self, params, preset_name, meta=None):
+        """Áp dụng một bộ hệ số (tạm thời, chưa ghi đè gì)."""
+        self.params = params.copy()
+        self._baseline = params.copy()
+        self.current_preset = preset_name
+        self._current_meta = meta or {}
+        self.worker.preset_name = self._preset_label()
+        self._refresh_preset_menu()
+        self._sync_widgets()
+        self._update_dirty()
+
+    def _on_pick_preset(self, name):
+        if name == DEFAULT_ENTRY:
+            self._load_into_ui(CalibParams.load(), DEFAULT_ENTRY)
+            self._notify("Đã nạp mặc định của bạn", ok=True)
+            return
+        loaded = self.store.load(name)
+        if loaded is None:
+            self._notify(f"Không đọc được bộ '{name}'")
+            self._refresh_preset_menu()
+            return
+        self._load_into_ui(loaded[0], name, loaded[1])
+        self._notify(f"Đã nạp bộ '{name}'", ok=True)
+
+    def _reset_to_factory(self):
+        """Đưa các thanh trượt về mặc định gốc của chương trình (không lưu gì)."""
         self.params = CalibParams()
         self._sync_widgets()
-        self.note_label.configure(text="Đã về mặc định (chưa lưu)", text_color=("#666666", "#aaaaaa"))
+        self._update_dirty()
+        self._notify("Đã về mặc định gốc (chưa lưu). Chọn lại bộ trong danh sách để hoàn tác.", ok=True)
+
+    def _save_default(self):
+        """Ghi hệ số hiện tại làm 'mặc định của bạn' (calibration.json, tự nạp khi mở chương trình)."""
+        if not self._apply_widths():
+            return
+        path = self.params.save()
+        if self.current_preset == DEFAULT_ENTRY:
+            self._baseline = self.params.copy()
+        self._update_dirty()
+        self._notify(f"Đã lưu làm mặc định ({path.name})", ok=True)
+
+    def _open_save_dialog(self):
+        if self._dialog is not None and self._dialog.winfo_exists():
+            self._dialog.focus()
+            return
+        default = "" if self.current_preset == DEFAULT_ENTRY else self.current_preset
+        self._dialog = _SaveDialog(self, default, source_key(self.entry.get()), self._save_preset)
+
+    def _save_preset(self, name, true_speed, link):
+        """Lưu hệ số hiện tại thành bộ có tên. Trả về None nếu thành công, ngược lại là thông báo lỗi."""
+        if not self._apply_widths():
+            return "Bề rộng xe không hợp lệ (xem tab Hệ số)"
+        key = source_key(self.entry.get())
+        meta = {}
+        if key:
+            meta["tuned_on"] = key
+        if true_speed:
+            meta["true_speed_kmh"] = true_speed
+        try:
+            clean = self.store.save(name, self.params, meta)
+        except ValueError as exc:
+            return str(exc)
+        linked = bool(link and key)
+        if linked:
+            self.store.link_video(key, clean)
+        loaded = self.store.load(clean)
+        self._load_into_ui(loaded[0], clean, loaded[1])
+        self._notify(f"Đã lưu bộ '{clean}'" + (f" và gắn với video {key}" if linked else ""), ok=True)
+        return None
+
+    def _delete_preset(self):
+        name = self.current_preset
+        if name == DEFAULT_ENTRY:
+            return
+        if not messagebox.askyesno("Xóa bộ hệ số", f"Xóa bộ '{name}'?", parent=self):
+            return
+        self.store.delete(name)
+        # Giữ nguyên hệ số đang chỉnh (không mất công), chỉ chuyển về mục mặc định của bạn
+        self.current_preset = DEFAULT_ENTRY
+        self._baseline = CalibParams.load()
+        self._current_meta = {}
+        self.worker.preset_name = self._preset_label()
+        self._refresh_preset_menu()
+        self._update_dirty()
+        self._notify(f"Đã xóa bộ '{name}'", ok=True)
+
+    def _autoload_for_source(self, text):
+        """Chọn video đã gắn với một bộ hệ số thì tự nạp bộ đó (trừ khi đang có chỉnh sửa chưa lưu)."""
+        key = source_key(text)
+        if not key or key == self._last_source_key:
+            return
+        self._last_source_key = key
+        name = self.store.preset_for_video(key)
+        if not name or name == self.current_preset:
+            return
+        if self.params.clamped() != self._baseline.clamped():
+            self._notify(f"Video '{key}' gắn với bộ '{name}', nhưng bạn đang có chỉnh sửa chưa lưu. "
+                         "Chọn bộ trong danh sách để nạp.")
+            return
+        loaded = self.store.load(name)
+        if loaded is not None:
+            self._load_into_ui(loaded[0], name, loaded[1])
+            self._notify(f"Video '{key}': tự nạp bộ '{name}'", ok=True)
+
+    def _update_preset_note(self):
+        warning = same_video_warning(self._current_meta, self.entry.get()) \
+            if self.current_preset != DEFAULT_ENTRY else None
+        self._set_label(self.preset_note, warning or "")
 
     # ---------------- sự kiện ----------------
     def _on_pick_sample(self, name):
@@ -220,6 +429,7 @@ class App(ctk.CTk):
         self.entry.delete(0, "end")
         self.entry.insert(0, name)
         self.sample_menu.set(SAMPLE_PLACEHOLDER)
+        self._autoload_for_source(name)
 
     def _toggle(self):
         if self.worker.is_active:
@@ -229,6 +439,7 @@ class App(ctk.CTk):
         if not source:
             self.status_label.configure(text="Hãy nhập nguồn video (file, IP camera hoặc 0).")
             return
+        self._autoload_for_source(source)
         self._apply_widths()
         self.worker.start(source)
 
@@ -285,7 +496,8 @@ class App(ctk.CTk):
         self.status_label.configure(text=text)
         self.button.configure(
             text="Stop" if self.worker.is_active and not self.worker.is_stopping else "Start")
-        self.info_label.configure(text=self._info_text(st.info))
+        self._set_label(self.info_label, self._info_text(st.info))
+        self._update_preset_note()
 
         if self.worker.frame_id != self._last_frame_id and self.worker.latest_frame is not None:
             self._last_frame_id = self.worker.frame_id
@@ -314,3 +526,72 @@ class App(ctk.CTk):
                              f"{DIRECTION_LABELS.get(r.direction, r.direction)}: "
                              f"{r.speed_kmh:.0f} km/h ({r.transit_s:.1f} s, {r.distance_m:.0f} m)")
         self._set_log("\n".join(lines))
+
+
+
+class _SaveDialog(ctk.CTkToplevel):
+    """Hộp thoại "Lưu thành...": tên bộ, tốc độ thật khi chỉnh (tùy chọn), có gắn với video đang chọn không."""
+
+    def __init__(self, parent, default_name, video_key, on_ok):
+        super().__init__(parent)
+        self.title("Lưu thành bộ hệ số")
+        self.geometry("400x320")
+        self.resizable(False, False)
+        self.transient(parent)
+        self._on_ok = on_ok
+        self.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(self, text="Tên bộ hệ số (ví dụ: cầu rộng ban ngày):", anchor="w").grid(
+            row=0, column=0, sticky="ew", padx=16, pady=(16, 2))
+        self.name_entry = ctk.CTkEntry(self)
+        self.name_entry.grid(row=1, column=0, sticky="ew", padx=16)
+        self.name_entry.insert(0, default_name)
+
+        ctk.CTkLabel(self, text="Tốc độ thật khi chỉnh, km/h (không bắt buộc):", anchor="w").grid(
+            row=2, column=0, sticky="ew", padx=16, pady=(12, 2))
+        self.speed_entry = ctk.CTkEntry(self)
+        self.speed_entry.grid(row=3, column=0, sticky="ew", padx=16)
+
+        self.link_var = ctk.BooleanVar(value=bool(video_key))
+        text = f"Gắn với video: {video_key}" if video_key else "Gắn với video (chưa chọn video)"
+        self.link_check = ctk.CTkCheckBox(self, text=text, variable=self.link_var,
+                                          state="normal" if video_key else "disabled")
+        self.link_check.grid(row=4, column=0, sticky="w", padx=16, pady=(14, 4))
+        ctk.CTkLabel(self, text="Chọn video này lần sau sẽ tự nạp bộ hệ số.", anchor="w",
+                     text_color=("#666666", "#aaaaaa"), font=ctk.CTkFont(size=11)).grid(
+            row=5, column=0, sticky="ew", padx=16)
+
+        self.error_label = ctk.CTkLabel(self, text="", anchor="w", text_color=("#b00020", "#ff8a80"))
+        self.error_label.grid(row=6, column=0, sticky="ew", padx=16, pady=(8, 0))
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.grid(row=7, column=0, sticky="e", padx=16, pady=12)
+        ctk.CTkButton(row, text="Lưu", width=90, command=self._ok).grid(row=0, column=0, padx=(0, 8))
+        ctk.CTkButton(row, text="Hủy", width=90, fg_color="gray50", command=self.destroy).grid(row=0, column=1)
+
+        self.name_entry.bind("<Return>", lambda e: self._ok())
+        self.after(150, self._grab)
+
+    def _grab(self):
+        try:
+            self.lift()
+            self.grab_set()
+            self.name_entry.focus()
+        except tk.TclError:
+            pass
+
+    def _ok(self):
+        raw = self.speed_entry.get().strip().replace(",", ".")
+        speed = None
+        if raw:
+            try:
+                speed = float(raw)
+            except ValueError:
+                speed = 0.0
+            if speed <= 0:
+                self.error_label.configure(text="Tốc độ thật phải là số lớn hơn 0")
+                return
+        error = self._on_ok(self.name_entry.get(), speed, bool(self.link_var.get()))
+        if error:
+            self.error_label.configure(text=error)
+            return
+        self.destroy()

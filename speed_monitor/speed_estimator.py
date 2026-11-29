@@ -96,6 +96,9 @@ class SpeedRecord:
     height_m: float           # độ cao camera đã dùng để tính
     auto_height: bool         # True nếu H lấy từ bề rộng xe, False nếu nhập tay
     valid: bool               # tốc độ không vượt MAX_VALID_KMH
+    pitch_deg: float = 0.0    # các hệ số tại thời điểm chốt: mỗi dòng log tự nói rõ mình tính với hệ số nào
+    hfov_deg: float = 0.0
+    k: float = 1.0
 
     @property
     def transit_s(self):
@@ -256,7 +259,8 @@ class SpeedEstimator:
             track_id=track_id, class_name=track.class_name, direction=direction,
             t_enter=track.samples[0][0], t_exit=track.samples[-1][0],
             speed_kmh=speed_kmh, distance_m=speed_ms * span, n_samples=len(track.samples),
-            height_m=height, auto_height=auto, valid=speed_kmh <= config.MAX_VALID_KMH)
+            height_m=height, auto_height=auto, valid=speed_kmh <= config.MAX_VALID_KMH,
+            pitch_deg=self.params.pitch_deg, hfov_deg=self.params.hfov_deg, k=self.params.k)
         self.results[track_id] = record
         track.samples = []
         return record

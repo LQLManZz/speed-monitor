@@ -24,7 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent      # thư mục gốc dự �
 MODEL_PATH = BASE_DIR / "weights" / "best.pt"
 VIDEO_DIR = BASE_DIR / "video"
 LOG_DIR = BASE_DIR / "logs"
-CALIB_FILE = BASE_DIR / "calibration.json"             # hệ số hiệu chỉnh đã lưu
+CALIB_FILE = BASE_DIR / "calibration.json"             # "mặc định của bạn": bộ hệ số tự nạp khi mở chương trình
+PRESET_DIR = BASE_DIR / "presets"                      # các bộ hệ số có tên (mỗi bộ một file .json)
 
 
 def day_log_dir(now=None):

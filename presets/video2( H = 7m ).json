@@ -1,0 +1,21 @@
+{
+  "params": {
+    "hfov_deg": 65.0,
+    "pitch_deg": 14.25,
+    "height_m": 7.0,
+    "auto_height": false,
+    "k": 1.0,
+    "zone_top_pct": 40.0,
+    "zone_bottom_pct": 8.0,
+    "widths": {
+      "motorbike": 0.71,
+      "car": 1.74,
+      "bus": 2.45,
+      "truck": 2.0
+    }
+  },
+  "meta": {
+    "tuned_on": "192.168.2.17",
+    "saved_at": "2026-11-25T20:22:59"
+  }
+}

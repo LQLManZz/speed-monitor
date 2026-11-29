@@ -5,23 +5,30 @@ Hệ số hiệu chỉnh lấy từ calibration.json (cùng file giao diện lư
 Ví dụ:
     python evaluate.py --source test1.mp4 --true-speed 40
     python evaluate.py --source test1.mp4 --true-speed 40 --pitch 9 --hfov 70 --k 1.05
+    python evaluate.py --source test2.mp4 --true-speed 50 --preset "Cầu rộng"
+    python evaluate.py --list-presets
 """
 import argparse
 import statistics
+import sys
 
 import cv2
 
 from speed_monitor import config
 from speed_monitor.camera_model import CalibParams
 from speed_monitor.pipeline import SpeedPipeline
+from speed_monitor.presets import PresetStore, same_video_warning, source_key
 from speed_monitor.recorder import Recorder
+from speed_monitor.session_log import SessionLog, build_summary
 from speed_monitor.speed_estimator import error_stats
 from speed_monitor.video_source import VideoStream, resize_to_width, resolve_source
 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Ước lượng tốc độ xe từ camera đơn trên video")
-    p.add_argument("--source", required=True, help="File trong video/, đường dẫn, IP camera hoặc 0")
+    p.add_argument("--source", default=None, help="File trong video/, đường dẫn, IP camera hoặc 0")
+    p.add_argument("--preset", default=None, help="Tên bộ hệ số trong presets/ (mặc định dùng calibration.json)")
+    p.add_argument("--list-presets", action="store_true", help="Liệt kê các bộ hệ số đã lưu rồi thoát")
     p.add_argument("--true-speed", type=float, default=None, help="Tốc độ thật (km/h) để tính sai số")
     p.add_argument("--max-frames", type=int, default=None, help="Dừng sau N frame")
     p.add_argument("--no-video", action="store_true", help="Không xuất video có nhãn")
@@ -36,8 +43,18 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
-def build_params(args):
-    params = CalibParams.load(args.calib)
+def build_params(args, store=None):
+    """(hệ số, tên bộ, ghi chú của bộ). Bộ có tên ưu tiên hơn --calib; tham số dòng lệnh ghi đè lên trên cùng."""
+    meta, name = {}, "mac_dinh"
+    if args.preset:
+        loaded = (store or PresetStore()).load(args.preset)
+        if loaded is None:
+            raise SystemExit(f"Không tìm thấy bộ hệ số '{args.preset}'. "
+                             f"Các bộ hiện có: {', '.join((store or PresetStore()).names()) or '(chưa có)'}")
+        params, meta = loaded
+        name = args.preset
+    else:
+        params = CalibParams.load(args.calib)
     for attr, value in (("hfov_deg", args.hfov), ("pitch_deg", args.pitch), ("height_m", args.height),
                         ("k", args.k), ("zone_top_pct", args.zone_top),
                         ("zone_bottom_pct", args.zone_bottom)):
@@ -45,15 +62,28 @@ def build_params(args):
             setattr(params, attr, value)
     if args.manual_height:
         params.auto_height = False
-    return params.clamped()
+    return params.clamped(), name, meta
 
 
 def main(argv=None):
     args = parse_args(argv)
-    params = build_params(args)
-    recorder = Recorder()
+    if args.list_presets:
+        names = PresetStore().names()
+        print("\n".join(names) if names else "(chưa có bộ hệ số nào trong presets/)")
+        return
+    if not args.source:
+        raise SystemExit("Thiếu --source (hoặc dùng --list-presets)")
+    params, preset_name, preset_meta = build_params(args)
+    warning = same_video_warning(preset_meta, args.source)
+    if warning:
+        print(f"CẢNH BÁO: {warning}\n")
+    recorder = Recorder(preset_name=preset_name)
     pipeline = SpeedPipeline(recorder=recorder, params=params)
     pipeline.reset()
+    session = SessionLog(recorder.path.with_suffix(".json"), source=source_key(args.source),
+                         csv_name=recorder.path.name, preset_name=preset_name, params=params,
+                         extra={"lenh": [] if argv is not None else sys.argv[1:]})
+    status = "het_video"
     stream = VideoStream(resolve_source(args.source))
     writer, video_path, frames = None, recorder.path.with_suffix(".mp4"), 0
     try:
@@ -70,7 +100,13 @@ def main(argv=None):
                                              stream.fps or config.DEFAULT_FPS, (w, h))
                 writer.write(annotated)
             frames += 1
+        if args.max_frames is not None and frames >= args.max_frames:
+            status = "dung"
+    except BaseException:
+        status = "loi"
+        raise
     finally:
+        session.finish(build_summary(pipeline, args.true_speed), status)
         stream.release()
         if writer is not None:
             writer.release()
@@ -79,9 +115,11 @@ def main(argv=None):
     info = pipeline.info()
     valid = [r for r in pipeline.records if r.valid]
     print(f"\nĐã xử lý {frames} frame. CSV: {recorder.path}")
+    print(f"Tóm tắt phiên (JSON): {session.path}")
     if writer is not None:
         print(f"Video có nhãn: {video_path}")
     mode = "tự động" if info["auto"] else "nhập tay"
+    print(f"Bộ hệ số: {preset_name}")
     print(f"Độ cao camera H = {info['height_m']:.2f} m ({mode}, {info['votes']} xe để tự tính); "
           f"hfov {params.hfov_deg:g}°, góc cúi {params.pitch_deg:g}°, k = {params.k:g}")
     print(f"Đo được {len(valid)} xe hợp lệ, {len(pipeline.records) - len(valid)} bị loại "
@@ -94,6 +132,8 @@ def main(argv=None):
         print(f"Dòng xe: TB {flow['mean']:.1f} km/h, tình trạng: {flow['state']}")
     for name, reasons in sorted(pipeline.stats.lost.items()):
         print(f"  {name} không đo được: {reasons}")
+    if warning:
+        print(f"CẢNH BÁO: {warning}")
     if args.true_speed:
         stats = error_stats(pipeline.records, args.true_speed)["v"]
         if stats is None:
