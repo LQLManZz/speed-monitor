@@ -8,4 +8,5 @@
 !*.json
 !*.csv
 
-references/multi-camera-multi-vehicle-tracking-system/
+# Repo tham khảo của bên thứ ba, chỉ đọc cục bộ, không commit
+references/
