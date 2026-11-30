@@ -11,7 +11,12 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
 - **Chạy lại notebook 04 trên Colab** với luật mới: `IMG_9470` 124 lần nối, video đêm 40; kiểm tra CSV: 4 lần nối nhầm đã tách riêng. Chỉ số không đổi đáng kể (33.8 ID mới / phút). Video so sánh chưa xuất lại vì file cũ đã có.
 - **Xem video lần 3:** vẫn còn box ma. Cho tracks đi qua đúng điều kiện chốt tốc độ của `references/speed-monitor` (≥ 8 mẫu, ≥ 0.5 s trong vùng đo): bản `_loc_ghep` có 827 xe được chốt, trong đó trùng xe khác 13 (1.6%, ByteTrack 16%), đứng yên 52 (6%), conf thấp 21. Cắt ảnh 48 track nghi ngờ: ~80% trên vỉa hè (xe đỗ, người đi bộ bị nhận là xe máy, túi rác, nắp cống).
 - **Kết luận:** box ma không làm sai tốc độ xe đang chạy, chỉ làm lệch thống kê dòng xe (~6%) → xử lý ở GĐ 4 bằng ROI mặt đường. **Chốt GĐ 3.** Ghi danh sách việc cần làm khi ghép speed-monitor vào `04_uoc_luong_toc_do.md` (lưu ý tên lớp `motorcycle` ≠ `motorbike`).
-- **Tiếp theo:** GĐ 4 – ghép tracking với speed-monitor.
+- **Ghép tracking với speed-monitor (GĐ 4)**, không sửa code speed-monitor:
+  - app local `src/chay_speed_monitor.py` + `src/tracking_xe.py`: thay `Detector` bằng YOLO26s + lọc box + BoT-SORT. Chạy thử CPU trên `1K79VO8VT`: 18 xe đo được, video nhãn đúng;
+  - notebook 05: tracks CSV đã ghép → `SpeedEstimator`. Góc cúi tự tính từ điểm hội tụ quỹ đạo, H = trung vị phiếu mọi xe, vùng mặt đường vẽ tay, xuất video nhãn tốc độ và bộ hệ số dạng preset;
+  - chép `speed_monitor/` lên Drive `code/` cho Colab.
+- **Kết quả chạy thử local:** xe máy trung vị 28.6 / 24.9 / 26.5 km/h (3 video). Cùng hệ số camera thì ByteTrack đếm thừa 14–30% xe nhưng trung vị tốc độ chỉ lệch ≤ 0.4 km/h. Bỏ vùng mặt đường thì số xe < 5 km/h tăng 3–10 lần. Phiếu H từng xe 3.1–8.7 m → cần tốc độ thật để chỉnh k.
+- **Tiếp theo:** chạy notebook 05 trên Colab, xem video nhãn tốc độ; tìm nguồn tốc độ thật.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.
