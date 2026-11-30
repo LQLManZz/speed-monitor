@@ -16,7 +16,8 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
   - notebook 05: tracks CSV đã ghép → `SpeedEstimator`. Góc cúi tự tính từ điểm hội tụ quỹ đạo, H = trung vị phiếu mọi xe, vùng mặt đường vẽ tay, xuất video nhãn tốc độ và bộ hệ số dạng preset;
   - chép `speed_monitor/` lên Drive `code/` cho Colab.
 - **Kết quả chạy thử local:** xe máy trung vị 28.6 / 24.9 / 26.5 km/h (3 video). Cùng hệ số camera thì ByteTrack đếm thừa 14–30% xe nhưng trung vị tốc độ chỉ lệch ≤ 0.4 km/h. Bỏ vùng mặt đường thì số xe < 5 km/h tăng 3–10 lần. Phiếu H từng xe 3.1–8.7 m → cần tốc độ thật để chỉnh k.
-- **Tiếp theo:** chạy notebook 05 trên Colab, xem video nhãn tốc độ; tìm nguồn tốc độ thật.
+- **Chạy notebook 05 trên Colab:** số giống hệt bản local. Kết quả lưu ở `data/toc_do/` (CSV, video nhãn tốc độ 30 s, bộ hệ số preset). Xem thử frame video: đường chân trời và vùng mặt đường đúng; xe máy p5–p95 khoảng 9–43 km/h.
+- **Tiếp theo:** xem hết video nhãn tốc độ; tìm nguồn tốc độ thật (xe chạy tốc độ biết trước / đo độ cao cầu vượt) để chỉnh k và đo sai số.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.

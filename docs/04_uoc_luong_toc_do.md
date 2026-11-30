@@ -19,8 +19,9 @@ Cập nhật lần cuối: 2026-12-01
 - [x] Góc cúi tự tính từ điểm hội tụ quỹ đạo xe (thay kéo thanh trượt bằng mắt)
 - [x] Vùng mặt đường (đa giác) cho 3 video đo tốc độ → bỏ box ma trên vỉa hè
 - [x] Không tính xe < 5 km/h vào tốc độ dòng xe
-- [ ] Chạy notebook 05 trên Colab (ghi kết quả + video nhãn tốc độ lên Drive `data/toc_do/`)
-- [ ] Xem video nhãn tốc độ, kiểm tra góc cúi tự tính (đường chân trời) và vùng mặt đường
+- [x] Chạy notebook 05 trên Colab – 2026-12-01: số giống hệt bản chạy local; ra `data/toc_do/` (CSV tốc độ 3 cách chạy, `ket_qua_toc_do.csv`, 3 video nhãn tốc độ 30 s, 3 bộ hệ số preset)
+- [x] Xem thử frame video nhãn tốc độ: đường chân trời tự tính đi qua chỗ mép đường hội tụ, viền vùng mặt đường bỏ đúng vỉa hè, xe đỗ sát lề ra 0 km/h (đã bị loại khỏi tốc độ dòng xe). Tốc độ xe máy p5–p95: `IMG_0170` 8.6–36.5 km/h (max 46.9), `IMG_9470` 9.7–43.3 km/h (max 53.9)
+- [ ] Xem hết video nhãn tốc độ bằng mắt (xe nào tốc độ vô lý?)
 - [ ] **Chọn nguồn tốc độ thật** (xe chạy tốc độ biết trước + GPS / quãng đường vạch kẻ đo được) → chỉnh k, đo sai số
 - [ ] Đạt mốc **M4**
 
@@ -38,7 +39,7 @@ Cập nhật lần cuối: 2026-12-01
 | Dùng lại hệ số trong app | Notebook 05 lưu `data/toc_do/he_so/<video>.json` đúng định dạng preset → chép vào `references/speed-monitor/presets/` |
 | Code speed-monitor trên Colab | Chép thư mục `speed_monitor/` lên Drive `code/speed_monitor` (ghi nguồn + commit trong `code/NGUON_speed_monitor.txt`) |
 
-## Kết quả (chạy thử local trên CPU, 2026-12-01 – cùng tracks CSV với Colab nên số giống)
+## Kết quả (notebook 05 trên Colab, 2026-12-01 – giống hệt bản chạy thử local CPU)
 
 HFOV 65°, k = 1 (chưa chỉnh), góc cúi và H tự tính, cùng hệ số cho cả 3 cách chạy của mỗi video. "Xe chạy" = bỏ xe < 5 km/h.
 
