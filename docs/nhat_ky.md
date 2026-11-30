@@ -2,6 +2,64 @@
 
 Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết quả / vấn đề · việc tiếp theo.
 
+## 2026-12-01
+- **Colab:** sáng 2026-11-30 không xin được GPU (T4 / A100 hết, G4 lỗi – phía Google, không phải máy / mạng). Sau đó lấy được **T4**.
+- **Đã làm:** chạy notebook 04 lần 3 trên T4 (chỉ chạy lại tracker `_loc`, các tracker khác dùng kết quả lần 2), tự chọn `botsort_khong_gmc_buf60_loc_ghep` → `data/tracking/tracker_chon.yaml`.
+- **Kết quả** (3 video đo tốc độ): ID mới giữa khung 94.7 → 43.0 (lọc box) → **33.8 / phút** (thêm ghép track); track TB 2.4 → 4.1 s; box trùng 4.1 → 0.009 / frame; số xe track được chỉ giảm 0.5%. Đo trên T4: ~32 FPS detect + tracker ở 1080p.
+- **Kiểm tra điểm nối:** 251 lần nối, trung vị nhảy 0.47 chiều cao box; ~20 lần khe 1 frame nhảy ~0.5 box + đổi chiều cao 30–40% là đáng ngờ nhất (ghi id / frame trong `03_multi_object_tracking.md`).
+- **Cắt ảnh 16 điểm nối đáng ngờ nhất:** 11 đúng (xe bị che rồi hiện lại, box đổi hình), 3 không rõ / vô hại, **4 nối nhầm ô tô ở xa → xe máy** (`IMG_9470`, khe 16–54 frame). Sửa `ghepTrack`: khác nhóm xe (2 bánh / 4 bánh) chỉ nối khi khe ≤ 3 frame. Thử trên CSV lần 3: bỏ đúng 4 lần nhầm, không ảnh hưởng 2 video kia.
+- **Chạy lại notebook 04 trên Colab** với luật mới: `IMG_9470` 124 lần nối, video đêm 40; kiểm tra CSV: 4 lần nối nhầm đã tách riêng. Chỉ số không đổi đáng kể (33.8 ID mới / phút). Video so sánh chưa xuất lại vì file cũ đã có.
+- **Xem video lần 3:** vẫn còn box ma. Cho tracks đi qua đúng điều kiện chốt tốc độ của `references/speed-monitor` (≥ 8 mẫu, ≥ 0.5 s trong vùng đo): bản `_loc_ghep` có 827 xe được chốt, trong đó trùng xe khác 13 (1.6%, ByteTrack 16%), đứng yên 52 (6%), conf thấp 21. Cắt ảnh 48 track nghi ngờ: ~80% trên vỉa hè (xe đỗ, người đi bộ bị nhận là xe máy, túi rác, nắp cống).
+- **Kết luận:** box ma không làm sai tốc độ xe đang chạy, chỉ làm lệch thống kê dòng xe (~6%) → xử lý ở GĐ 4 bằng ROI mặt đường. **Chốt GĐ 3.** Ghi danh sách việc cần làm khi ghép speed-monitor vào `04_uoc_luong_toc_do.md` (lưu ý tên lớp `motorcycle` ≠ `motorbike`).
+- **Tiếp theo:** GĐ 4 – ghép tracking với speed-monitor.
+
+## 2026-11-30
+- **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.
+- **Nguyên nhân:**
+  - (a) YOLO26 end-to-end không có NMS nên ra box lồng nhau, ~4–5 cặp / frame (~8% số box): xe máy có / không người lái, nửa ô tô đỗ, cabin trong xe tải.
+  - (b) BoT-SORT ghép theo IoU với box Kalman dự đoán; xe nhỏ bị che 20–30 frame thì box dự đoán lệch khỏi xe → ID mới. Có ~100–130 cặp track / phút nối lại được theo vị trí dự đoán.
+- **Sửa notebook 04:**
+  - thêm `botsort_khong_gmc_buf60_loc`: lọc box lồng nhau / trùng khác lớp trước tracker;
+  - thêm bước 2b `ghepTrack`: nối track đứt theo vị trí dự đoán (khe ≤ 60 frame, lệch < 0.6 chiều cao box), ra kết quả `<tracker>_ghep`;
+  - thêm chỉ số `box_trung_moi_frame`; `box_moi_frame` không đếm box trùng nữa (so công bằng với bản có lọc);
+  - `tracker_chon.yaml` ghi thêm cờ `loc_box_long_nhau` / `ghep_track` cho GĐ 4.
+- **Chạy thử local** (model COCO, 640 px, 2 clip 4 s; chỉ kiểm tra code chạy, số không có ý nghĩa): notebook chạy hết. Bản `_ghep` giảm ID mới giữa khung 202 → 150 / phút, không có ID trùng trong cùng frame. Bản `_loc` hết box trùng nhưng ít hơn ~4% box (mất vài xe máy xa conf thấp) → cần xem trên Colab.
+- **Tiếp theo:** chạy notebook 04 trên Colab (chỉ chạy thêm tracker `_loc`, các tracker cũ dùng lại kết quả), xem video so sánh 4 bản.
+
+## 2026-11-29 (khuya)
+- **Đã làm:** chạy lại notebook 04 với 2 biến thể BoT-SORT tắt GMC.
+- **Kết quả** (3 video đo tốc độ): `botsort_khong_gmc_buf60` 94.7 ID mới / phút, botsort có GMC 96.3, botsort tắt GMC 98.2, ByteTrack 125; tắt GMC: tracker 27 → 7 ms/frame, FPS 21 → 39 (A100). Kiểm tra các lần nối lại sau khe > 1 s: đa số khớp vị trí dự đoán, `IMG_0170` có 5/37 lần đáng ngờ.
+- **Quyết định:** tracker = BoT-SORT, `gmc_method: none`, `track_buffer: 60` (`data/tracking/tracker_chon.yaml`).
+- **Tiếp theo:** xem video so sánh để xác nhận bằng mắt → GĐ 4: điền calibration + notebook 05 tính tốc độ.
+
+## 2026-11-29 (tối)
+- **Đã làm:** chạy notebook 04 trên Colab (runtime A100): 4 tracker × 4 video test, xuất video so sánh.
+- **Kết quả** (3 video đo tốc độ): BoT-SORT 96 ID mới giữa khung / phút, OC-SORT 117, ByteTrack 125, FastTrack 127; BoT-SORT track dài nhất, ít mảnh vụn nhất nhưng chỉ 21 FPS (GMC ~20 ms/frame CPU ở 1080p). Notebook tự chọn ocsort là sai (tính cả video đêm, ocsort track ít xe nhất).
+- **Đã sửa notebook 04:** chọn chỉ trên video đo tốc độ + loại tracker lười; thêm `botsort_khong_gmc`, `botsort_khong_gmc_buf60`; tên video so sánh theo bộ tracker. Chạy thử local OK.
+- **Tiếp theo:** chạy lại notebook 04 (chỉ chạy 2 tracker mới) → chốt tracker.
+
+## 2026-11-29 (chiều)
+- **Đã làm:** viết notebook 04 tracking: detect 1 lần / frame bằng `yolo26s_1280`, đưa cùng box cho ByteTrack, BoT-SORT, OC-SORT, FastTrack; lưu track từng tracker ra `data/tracking/tracks/<tracker>/<video>.csv`; chấm bằng chỉ số gián tiếp (ID mới giữa khung, mất dấu, track vụn, rung điểm đáy, FPS) vì chưa có nhãn ID; vẽ quỹ đạo; xuất video so sánh lưới 2×2; lưu `tracker_chon.yaml`. Chạy thử local OK.
+- **Tiếp theo:** chạy notebook 04 trên Colab → xem video so sánh → chốt tracker.
+
+## 2026-11-29
+- **Đã làm:** fine-tune YOLO26m @1280 (batch 4, dừng sớm ở epoch 31, tốt nhất epoch 16, 133 phút) → `model/yolo26m_1280_e60.pt`.
+- **Kết quả:** so với YOLO26s: F1 0.784 (s 0.770), recall 0.688 (0.668), xe nhỏ 0.615 (0.596); mAP50 0.761 (0.721) nhưng phần tăng chủ yếu ở lớp bus 10 box. Tốc độ 16.1 FPS @1280, 28.2 FPS @960 (s 42.7 / 68.9).
+- **Quyết định:** giữ YOLO26s @1280 (`model/yolo26s_1280.pt`); notebook 03 trả cấu hình về yolo26s. Điểm yếu còn lại: xe lớn bị sót (recall ~0.67).
+- **Tiếp theo:** GĐ 3 – notebook 04 tracking (ByteTrack vs BoT-SORT) trên video test.
+
+## 2026-11-28 (khuya)
+- **Đã làm:** train lại YOLO26s @1280 đủ 60 epoch (`yolo26s_1280_e60`, 133 phút); notebook 03 thêm dòng so với lần fine-tune trước.
+- **Kết quả:** không tốt hơn lần 1. F1 0.775 (lần 1 0.771), recall xe nhỏ 0.611 (0.596), nhưng P 0.879 (0.907), mAP50 0.690 (0.721, chủ yếu do lớp bus 10 box). Val đi ngang từ epoch ~14, cuối train học thuộc nhãn nháp → giả thuyết "dừng sớm quá" sai; trả `kienNhan` về 15.
+- **Quyết định:** dùng `model/yolo26s_1280.pt` (lần 1) làm detector hiện tại.
+- **Tiếp theo:** bắt đầu GĐ 3 tracking với detector này; muốn tăng thêm độ chính xác thì cải thiện nhãn (rà soát / gộp nhiều model) hoặc thử YOLO26m.
+
+## 2026-11-28 (tối)
+- **Đã làm:** chạy notebook 03 trên Colab T4: fine-tune YOLO26s @1280, dừng sớm ở epoch 29/60 (tốt nhất epoch 14), 65 phút. Lưu `model/yolo26s_1280.pt`.
+- **Kết quả** (30 ảnh nhãn chuẩn): mAP50 0.575 → 0.721, recall 0.46 → 0.67, recall xe nhỏ 0.26 → 0.60; F1 ở conf 0.35 bằng `yolo26x_sahi`. Còn kém `yolo26x` ở độ khít box (mAP50-95 0.49 so với 0.69) và xe lớn. FPS T4: 42.7 @1280, 68.9 @960, 83.1 @640. Video đêm vẫn yếu (recall 0.31).
+- **Vấn đề:** dừng sớm quá – val mAP dao động nên patience 15 cắt khi LR còn cao, chưa tới 10 epoch tắt mosaic.
+- **Tiếp theo:** train lại YOLO26s đủ 60 epoch (`kienNhan = 0`) → thử YOLO26m @1280 (batch 4) → chốt detector.
+
 ## 2026-11-28 (chiều)
 - **Đã làm:**
   - Chạy lại notebook 01 bước 7: zip export đã có nhãn mới. Bước 8 lỗi `NameError: ketQuaChia` khi chạy riêng (biến tạo ở bước 4) → sửa: tự đọc lại `split.json`. `stats.csv` vẫn là số cũ, cần chạy lại bước 8.

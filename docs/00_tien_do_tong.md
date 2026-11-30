@@ -4,7 +4,7 @@
 **Pipeline:** Object Detection → Multi-Object Tracking → hiệu chỉnh pixel→mét (homography) → tính tốc độ.
 **Môi trường:** VS Code + extension Colab (GPU T4), dữ liệu qua Google Drive `MyDrive/Object-Detection-Vehicle-Trajectory`.
 
-Cập nhật lần cuối: 2026-11-27
+Cập nhật lần cuối: 2026-12-01
 
 ## Trạng thái các giai đoạn
 
@@ -13,9 +13,9 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 | # | Giai đoạn | Trạng thái | Tài liệu chi tiết | Ghi chú |
 |---|---|---|---|---|
 | 1 | Xử lý dữ liệu & chia tập | 🟨 | [01_xu_ly_du_lieu.md](01_xu_ly_du_lieu.md) | Đã chạy Colab đủ 17 video (2347 ảnh, 64 785 box tự động); chờ rà soát nhãn |
-| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. 2b: notebook 03 fine-tune YOLO26s đã viết, chờ chạy Colab |
-| 3 | Chọn thuật toán Multi-Object Tracking | ⬜ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | Cần detector từ GĐ 2 |
-| 4 | Hiệu chỉnh & ước lượng tốc độ | ⬜ | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Cần file calibration đã điền |
+| 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. 2b: chọn `yolo26s_1280` (F1 0.77, recall 0.67, xe nhỏ 0.60, 42.7 FPS T4). Đã thử train đủ 60 epoch và YOLO26m (chỉ +0.02, chậm 2.6 lần) → trần là chất lượng nhãn nháp |
+| 3 | Chọn thuật toán Multi-Object Tracking | ✅ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | BoT-SORT tắt GMC, `track_buffer` 60 + lọc box lồng nhau + ghép track (`botsort_khong_gmc_buf60_loc_ghep`): 33.8 ID mới giữa khung / phút (ByteTrack 125), track TB 4.1 s, ~32 FPS trên T4. Box ma còn lại chủ yếu trên vỉa hè, không làm sai tốc độ xe đang chạy → xử lý bằng ROI ở GĐ 4. Chưa có IDF1/HOTA (không có nhãn ID) |
+| 4 | Hiệu chỉnh & ước lượng tốc độ | ⬜ | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Ghép với thuật toán tốc độ có sẵn `references/speed-monitor` (danh sách việc cần sửa khi ghép trong file GĐ 4) |
 | 5 | Tối ưu thời gian thực & demo | ⬜ | – | Đo FPS end-to-end, xuất video demo |
 
 ## Mốc quan trọng
@@ -46,7 +46,7 @@ notebook-colab/       notebook chạy trên Colab (01_data_preparation.ipynb, ..
 src/                  code python dùng lại (sau này)
 model/                trọng số model đã train
 docs/                 tài liệu theo dõi tiến độ (thư mục này)
-references/           code tham khảo (multi-camera tracking)
+references/           code tham khảo, không commit (speed-monitor: thuật toán tốc độ dùng ở GĐ 4)
 ```
 
 Nhật ký thay đổi theo ngày: [nhat_ky.md](nhat_ky.md)
