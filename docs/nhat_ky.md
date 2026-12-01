@@ -19,7 +19,8 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
 - **Chạy notebook 05 trên Colab:** số giống hệt bản local. Kết quả lưu ở `data/toc_do/` (CSV, video nhãn tốc độ 30 s, bộ hệ số preset). Xem thử frame video: đường chân trời và vùng mặt đường đúng; xe máy p5–p95 khoảng 9–43 km/h.
 - **Độ cao camera:** mặt cầu vượt ~5.5 m + điện thoại cầm tay ~1.3 m → H = 6.8 m. H tự tính (4.0–5.2 m) thấp hơn 23–41%. Chạy thử local notebook 05 với H = 6.8 m: xe máy trung vị 37 / 42 / 40 km/h, p95 57–63 km/h. Hơi cao cho nội thành → chờ video tốc độ biết trước để chỉnh k.
 - **Chốt nguồn tốc độ thật:** quay xe chạy tốc độ biết trước + log GPS. Cách quay ghi trong `04_uoc_luong_toc_do.md`.
-- **Tiếp theo:** chạy lại notebook 05 trên Colab (H = 6.8 m); quay video tốc độ biết trước.
+- **Notebook 05 trên Colab lần 2 (H = 6.8 m):** bảng kết quả giống hệt bản local. Đã xuất video nhãn `__H6.8.mp4` và ghi đè preset `data/toc_do/he_so/*.json` (H 6.8, không tự tính H).
+- **Tiếp theo:** xem video nhãn `__H6.8`; quay video tốc độ biết trước.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.

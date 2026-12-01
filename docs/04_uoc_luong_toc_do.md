@@ -22,7 +22,7 @@ Cập nhật lần cuối: 2026-12-01
 - [x] Chạy notebook 05 trên Colab – 2026-12-01: số giống hệt bản chạy local; ra `data/toc_do/` (CSV tốc độ 3 cách chạy, `ket_qua_toc_do.csv`, 3 video nhãn tốc độ 30 s, 3 bộ hệ số preset)
 - [x] Xem thử frame video nhãn tốc độ: đường chân trời tự tính đi qua chỗ mép đường hội tụ, viền vùng mặt đường bỏ đúng vỉa hè, xe đỗ sát lề ra 0 km/h (đã bị loại khỏi tốc độ dòng xe). Tốc độ xe máy p5–p95: `IMG_0170` 8.6–36.5 km/h (max 46.9), `IMG_9470` 9.7–43.3 km/h (max 53.9)
 - [x] Độ cao camera: mặt cầu vượt ~5.5 m + điện thoại cầm tay ~1.3 m → **H = 6.8 m** cho cả 3 video (notebook 05 `doCaoMatCau`, `doCaoTayCam`) – 2026-12-01, chạy thử local; H tự tính vẫn in ra để so
-- [ ] Chạy lại notebook 05 trên Colab với H = 6.8 m (video nhãn mới có đuôi `__H6.8.mp4`)
+- [x] Chạy lại notebook 05 trên Colab với H = 6.8 m – 2026-12-01, kết quả giống hệt local; video nhãn `data/toc_do/video/<video>__botsort_khong_gmc_buf60_loc_ghep__H6.8.mp4`, preset `data/toc_do/he_so/*.json` đã ghi H 6.8
 - [ ] Xem hết video nhãn tốc độ bằng mắt (xe nào tốc độ vô lý?)
 - [x] Chọn nguồn tốc độ thật: **quay xe chạy tốc độ biết trước** (cách quay ở mục dưới) – 2026-12-01
 - [ ] Quay video tốc độ biết trước → chạy notebook 04 (tracks) + 05 → chỉnh k, đo sai số
@@ -42,7 +42,7 @@ Cập nhật lần cuối: 2026-12-01
 | Dùng lại hệ số trong app | Notebook 05 lưu `data/toc_do/he_so/<video>.json` đúng định dạng preset → chép vào `references/speed-monitor/presets/` |
 | Code speed-monitor trên Colab | Chép thư mục `speed_monitor/` lên Drive `code/speed_monitor` (ghi nguồn + commit trong `code/NGUON_speed_monitor.txt`) |
 
-## Kết quả với H = 6.8 m (chạy thử local CPU, 2026-12-01)
+## Kết quả với H = 6.8 m (notebook 05 trên Colab lần 2, 2026-12-01 – giống hệt bản chạy thử local CPU)
 
 Cùng góc cúi tự tính, tracker đã chọn + vùng mặt đường. Tốc độ tỉ lệ thuận với H nên chỉ đổi theo tỉ lệ 6.8 / H tự tính.
 
