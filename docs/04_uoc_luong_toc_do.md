@@ -102,6 +102,21 @@ Các video quay cầm tay nên khung hình mỗi video lệch nhau một chút.
   - Lấy HFOV chung cho mọi video thì tốt nhất 46–48°, nhưng các lượt vẫn lệch ×0.71 đến ×1.53 → **không có bộ số chung cho mọi video**.
 - **Tốc độ rất nhạy với góc cúi:** lệch 1° thì tốc độ lệch ~13% (#22: 55.4 / 48.0 / 44.7 / 42.1 / 37.2 km/h ở 5 / 6 / 6.53 / 7 / 8°).
 - Thử tìm chân trời từ vạch kẻ đường (Hough trên ảnh nền) → bắt nhầm lan can, bỏ.
+- **Thử tự hiệu chỉnh** (2026-12-02):
+  - Mỗi video lấy chân trời theo 1 cách tự động. HFOV là 1 số chung cho mọi video, khớp trên 6 lượt rồi dự đoán lượt thứ 7 (lần lượt bỏ ra từng lượt). H = 6.8 m. Dùng 7 lượt, bỏ đèn đỏ và `IMG_0172`.
+  - Kết quả:
+
+    | Cách tìm chân trời | Sai số TB | Lớn nhất | HFOV khớp |
+    |---|---|---|---|
+    | Giao điểm quỹ đạo (notebook 05 hiện tại) | 55% | 70% | 46–70° |
+    | Hồi quy bề rộng box xe máy theo hàng đáy | 35% | 88% | 44–52° |
+    | Tốc độ dọc track của mọi xe ổn định nhất | 23% | 53% | 46–48° |
+    | Hồi quy chiều cao box xe máy theo hàng đáy | **19%** | 51% | 48–50° |
+    | Từ chính lượt chuẩn (tham khảo, cần tốc độ chuẩn) | 26% | 59% | 42–46° |
+
+  - Chân trời (hàng pixel) của các cách lệch nhau 50–100 px trên cùng 1 video. Mà 1° góc cúi ≈ 26 px ≈ 13% tốc độ, nên **không cách tự động nào đủ chính xác**.
+  - Ngay trong cảnh cầu 1 hướng A (cùng HFOV 48°): `IMG_0170` ra 42, `IMG_0173` ra 60, `1K79VO8VT` ra 54 km/h → mỗi video vẫn lệch riêng ±20%.
+  - HFOV khớp được ~46–50° chứ không phải 65° → các video có vẻ quay ở zoom > 1x.
 - **Hướng tiếp theo:** hiệu chỉnh riêng từng cảnh bằng khoảng cách đo thật trên mặt đường (4 điểm → homography, khung có sẵn ở `data/metadata/calibration/*.json`). Ví dụ đo chiều dài vạch đứt + khoảng hở, bề rộng làn, hoặc khoảng cách 2 cột đèn trên Google Maps. Sau đó dùng 7 lượt ở trên để kiểm tra sai số.
 
 ## Cách quay video tốc độ biết trước

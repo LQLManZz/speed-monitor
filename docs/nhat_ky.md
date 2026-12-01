@@ -31,7 +31,12 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
 - **User chỉ thêm 7 lượt** (`IMG_0169`, `IMG_0171`, `IMG_0172`, 4 video nhóm B). Mình chạy tracking local CPU cho 6 video và tìm được xe ở cả 9 lượt. Danh sách lượt ở `data/metadata/toc_do_chuan.csv` trên Drive.
 - **Kết quả với cách tính hiện tại:** 7 lượt dùng được lệch −48% đến +36%. Cầu 1 hướng A đo cao (+12, +16%); cầu 2 / cầu 1 hướng B đo thấp. Bỏ lượt dừng đèn đỏ (`1K79VO8I8`) và `IMG_0172` (camera rung, track nhảy).
 - **Nguyên nhân chính là chân trời / độ zoom:** góc cúi tự tính từ giao điểm quỹ đạo sai, và HFOV 65° có vẻ sai (một lượt cần ~41°, giống iPhone zoom 2x). Không có bộ số chung cho mọi video → cần hiệu chỉnh riêng từng cảnh.
-- **Tiếp theo:** đo khoảng cách thật trên mặt đường cho 3 cảnh (cầu 1 hướng A, cầu 1 hướng B, cầu 2) → homography → kiểm tra lại bằng 7 lượt.
+- **Thử tự hiệu chỉnh** (user chọn trước khi đo đạc), kiểm tra chéo bỏ-1 trên 7 lượt với HFOV chung:
+  - Chân trời từ giao điểm quỹ đạo (hiện tại): sai số TB 55%.
+  - Từ tốc độ mọi xe ổn định: 23%.
+  - Từ chiều cao box: **19%** (lớn nhất 51%), HFOV khớp 48–50°.
+  - Các cách lệch nhau 50–100 px chân trời → chưa đủ chính xác.
+- **Tiếp theo:** chờ user chọn: đưa cách chiều cao box + HFOV 48° vào notebook 05 (sai số ~20%), hoặc đo khoảng cách thật trên mặt đường.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.
