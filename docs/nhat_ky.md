@@ -28,7 +28,10 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
   - `IMG_0170` #22: đo được 44.7 km/h → cao hơn đồng hồ xe 12%.
   - `IMG_0173` #12: đo được 51.3 km/h nhưng góc cúi chưa tin được (video 10.5 s, chỉ 5 quỹ đạo thẳng). Tốc độ lệch ~13% cho mỗi 1° góc cúi.
   - Chạy tracking local CPU cho `IMG_0173` / `IMG_0169` (0.42–0.5 s/khung, `IMG_0169` mất 38 phút). Xếp hạng màu 527 xe máy trong `IMG_0169` chưa thấy xe bạn user.
-- **Tiếp theo:** xin user thời điểm các lượt còn lại → đủ lượt thì chốt k (hoặc chỉnh H / góc cúi).
+- **User chỉ thêm 7 lượt** (`IMG_0169`, `IMG_0171`, `IMG_0172`, 4 video nhóm B). Mình chạy tracking local CPU cho 6 video và tìm được xe ở cả 9 lượt. Danh sách lượt ở `data/metadata/toc_do_chuan.csv` trên Drive.
+- **Kết quả với cách tính hiện tại:** 7 lượt dùng được lệch −48% đến +36%. Cầu 1 hướng A đo cao (+12, +16%); cầu 2 / cầu 1 hướng B đo thấp. Bỏ lượt dừng đèn đỏ (`1K79VO8I8`) và `IMG_0172` (camera rung, track nhảy).
+- **Nguyên nhân chính là chân trời / độ zoom:** góc cúi tự tính từ giao điểm quỹ đạo sai, và HFOV 65° có vẻ sai (một lượt cần ~41°, giống iPhone zoom 2x). Không có bộ số chung cho mọi video → cần hiệu chỉnh riêng từng cảnh.
+- **Tiếp theo:** đo khoảng cách thật trên mặt đường cho 3 cảnh (cầu 1 hướng A, cầu 1 hướng B, cầu 2) → homography → kiểm tra lại bằng 7 lượt.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.

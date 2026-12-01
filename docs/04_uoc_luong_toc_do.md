@@ -25,7 +25,9 @@ Cập nhật lần cuối: 2026-12-01
 - [x] Chạy lại notebook 05 trên Colab với H = 6.8 m – 2026-12-01, kết quả giống hệt local; video nhãn `data/toc_do/video/<video>__botsort_khong_gmc_buf60_loc_ghep__H6.8.mp4`, preset `data/toc_do/he_so/*.json` đã ghi H 6.8
 - [ ] Xem hết video nhãn tốc độ bằng mắt (xe nào tốc độ vô lý?)
 - [x] Chọn nguồn tốc độ thật: **quay xe chạy tốc độ biết trước** (cách quay ở mục dưới) – 2026-12-01
-- [ ] Quay video tốc độ biết trước → chạy notebook 04 (tracks) + 05 → chỉnh k, đo sai số
+- [x] Dùng 9 lượt tốc độ chuẩn có sẵn trong dataset để đo sai số cách tính hiện tại – 2026-12-02: lệch −48% đến +36% (mục "Tốc độ chuẩn có sẵn")
+- [ ] Hiệu chỉnh từng cảnh bằng khoảng cách đo thật trên mặt đường (homography) → kiểm tra lại bằng 7 lượt
+- [ ] (Không còn bắt buộc) quay thêm video tốc độ biết trước + GPS
 - [ ] Đạt mốc **M4**
 
 ## Ghép tracking với speed-monitor (2026-12-01)
@@ -58,17 +60,49 @@ Cùng góc cúi tự tính, tracker đã chọn + vùng mặt đường. Tốc �
 
 ## Tốc độ chuẩn có sẵn trong nhóm C (2026-12-02)
 
-Bạn của user chạy xe tay ga trắng, mũ xanh dương, áo be, **40 km/h theo đồng hồ xe**, đi thẳng ổn định. Tracks của `IMG_0173` và `IMG_0169` được chạy local trên CPU (`src/tracking_xe.py`, không có `ghepTrack`). Tốc độ tính với H = 6.8 m.
+Bạn của user chạy xe tay ga trắng, mũ xanh dương, áo be, balo trắng, **40 km/h theo đồng hồ xe**, đi thẳng ổn định. User chỉ ra 9 lượt (danh sách ở `data/metadata/toc_do_chuan.csv` trên Drive).
 
-| Video | Track | Chiều | Góc cúi | Đo được (km/h) | Đo / 40 |
-|---|---|---|---|---|---|
-| IMG_0170 | #22 (3.9–5.5 s) | lại gần | 6.53° (tự tính, 47 quỹ đạo) | **44.7** | 1.12 |
-| IMG_0173 | #12 (2.1–3.4 s) | lại gần | 7° mặc định (chỉ 5 quỹ đạo thẳng → không tự tính được) | 51.3 | (chưa dùng) |
-| IMG_0169 | chưa tìm thấy | | 10.27° (164 quỹ đạo) | | |
+- **Tracks:** các video ngoài tập test được chạy tracking local trên CPU (`src/tracking_xe.py`, không có `ghepTrack`, 0.4–0.5 s/khung). `IMG_0170` dùng tracks của notebook 04.
+- **Tìm xe:** cắt ảnh mọi xe máy trong khoảng giây user đưa rồi chọn bằng mắt.
+- **Cách tính:** "Hiện tại" là cách notebook 05 đang làm: H 6.8 m, HFOV 65°, góc cúi từ giao điểm quỹ đạo (không tự tính được thì dùng 7°). Tốc độ được tính bằng `SpeedEstimator` của speed-monitor.
 
-- **Tốc độ rất nhạy với góc cúi:** lệch 1° thì tốc độ lệch ~13%. Ví dụ #22 đo được 55.4 / 48.0 / 44.7 / 42.1 / 37.2 km/h ứng với góc cúi 5 / 6 / 6.53 / 7 / 8°. Video `IMG_0173` ngắn (10.5 s) nên chưa tin được tốc độ #12.
-- **Kết luận tạm từ 1 lượt:** với H 6.8 m, ước lượng cao hơn đồng hồ xe khoảng 12%. Đồng hồ xe máy thường báo cao hơn thật 5–10% → so với tốc độ thật có thể cao hơn 17–23%. Cần thêm lượt (thời điểm cụ thể từ user) trước khi chốt k.
+**Cảnh quay** (xác định bằng mắt):
+
+| Cảnh | Video |
+|---|---|
+| Cầu 1, hướng A | `IMG_0170`, `IMG_0173`, `1K79VO8VT` |
+| Cầu 1, hướng B | `1K79VO8PD`, `1K79VO8I8` |
+| Cầu 2 | `IMG_0169`, `1K79VO8LS` |
+
+Các video quay cầm tay nên khung hình mỗi video lệch nhau một chút.
+
+| Video | Track | Chiều | Cảnh | Hiện tại (km/h) | Hiện tại / 40 | Tốc độ dọc track* | Ghi chú |
+|---|---|---|---|---|---|---|---|
+| IMG_0170 | #22 | lại gần | cầu 1 A | **44.7** | 1.12 | ổn định (CV 0.09) | góc cúi tự tính từ 47 quỹ đạo |
+| 1K79VO8VT | #38 | lại gần | cầu 1 A | **46.2** | 1.16 | ổn định (CV 0.03) | |
+| IMG_0173 | #12 | lại gần | cầu 1 A | 51.3 | 1.28 | giảm dần (CV 0.20) | góc cúi mặc định 7° (5 quỹ đạo) |
+| IMG_0171 | #14 | lại gần | ? | 54.2 | 1.36 | ổn định (CV 0.07) | camera rung, góc cúi mặc định |
+| 1K79VO8LS | #18 | ra xa | cầu 2 | 27.9 | 0.70 | ổn định (CV 0.03) | |
+| IMG_0169 | #449 | ra xa | cầu 2 | 20.7 | 0.52 | **tăng dần** 16 → 30 (CV 0.17) | |
+| 1K79VO8PD | #130 | ra xa | cầu 1 B | 20.9 | 0.52 | **tăng dần** 19 → 32 (CV 0.22) | |
+| IMG_0172 | #36 | ra xa | ? | – | – | nhảy loạn (CV 0.73) | camera rung → bỏ |
+| 1K79VO8I8 | #99 | ra xa | cầu 1 B | 10.7 | – | giảm về ~5 rồi tăng lại | **lượt dừng đèn đỏ** → bỏ |
+
+\* Tính tốc độ theo từng đoạn 10 khung, với chân trời lấy sao cho tốc độ mọi xe trong video ổn định nhất. Một xe chạy đều phải cho số gần không đổi. CV = độ lệch chuẩn / trung bình.
+
+**Nhận xét:**
+- **Sai số hiện tại rất lớn:** 7 lượt dùng được lệch từ −48% đến +36%, trung bình |lệch| ~31%. Cầu 1 hướng A đo cao (+12 đến +16% ở 2 lượt góc cúi tin được). Cầu 2 và cầu 1 hướng B đo thấp (−30 đến −48%).
+- **Không phải do chiều đi:** code speed-monitor xử lý 2 chiều như nhau, nên chênh lệch theo **cảnh** (độ cao, góc cúi, độ zoom khác nhau), không phải theo chiều.
+- **Hai lượt có thể chưa chạy đều 40:** lượt `IMG_0169` và `1K79VO8PD` có tốc độ tăng dần dọc track. Có thể xe vừa tăng tốc, hoặc chân trời sai (chân trời sai cũng làm tốc độ đổi dần theo vị trí trên ảnh).
+- **Góc cúi tự tính không đáng tin:**
+  - Với `IMG_0170` #22, chân trời từ giao điểm quỹ đạo là hàng 367. Khi đó tốc độ dọc track đổi từ 250 km/h (xa) xuống 40 km/h (gần), trong khi xe chạy đều.
+  - Chân trời làm tốc độ #22 ổn định nhất là hàng ~217. Lấy chân trời cho mọi xe trong video ổn định nhất thì ra hàng ~253.
+- **Không tách được góc cúi và HFOV:** điều kiện "tốc độ không đổi" chỉ cho biết hàng chân trời. Mức tốc độ phụ thuộc H / tiêu cự.
+  - Với H 6.8 m, `IMG_0170` #22 cần HFOV ≈ 41° để ra 40 km/h. Con số này hợp với iPhone quay zoom 2x (~48 mm), còn 65° là ống 1x.
+  - Lấy HFOV chung cho mọi video thì tốt nhất 46–48°, nhưng các lượt vẫn lệch ×0.71 đến ×1.53 → **không có bộ số chung cho mọi video**.
+- **Tốc độ rất nhạy với góc cúi:** lệch 1° thì tốc độ lệch ~13% (#22: 55.4 / 48.0 / 44.7 / 42.1 / 37.2 km/h ở 5 / 6 / 6.53 / 7 / 8°).
 - Thử tìm chân trời từ vạch kẻ đường (Hough trên ảnh nền) → bắt nhầm lan can, bỏ.
+- **Hướng tiếp theo:** hiệu chỉnh riêng từng cảnh bằng khoảng cách đo thật trên mặt đường (4 điểm → homography, khung có sẵn ở `data/metadata/calibration/*.json`). Ví dụ đo chiều dài vạch đứt + khoảng hở, bề rộng làn, hoặc khoảng cách 2 cột đèn trên Google Maps. Sau đó dùng 7 lượt ở trên để kiểm tra sai số.
 
 ## Cách quay video tốc độ biết trước
 
