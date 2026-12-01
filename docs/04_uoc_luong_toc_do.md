@@ -21,8 +21,11 @@ Cập nhật lần cuối: 2026-12-01
 - [x] Không tính xe < 5 km/h vào tốc độ dòng xe
 - [x] Chạy notebook 05 trên Colab – 2026-12-01: số giống hệt bản chạy local; ra `data/toc_do/` (CSV tốc độ 3 cách chạy, `ket_qua_toc_do.csv`, 3 video nhãn tốc độ 30 s, 3 bộ hệ số preset)
 - [x] Xem thử frame video nhãn tốc độ: đường chân trời tự tính đi qua chỗ mép đường hội tụ, viền vùng mặt đường bỏ đúng vỉa hè, xe đỗ sát lề ra 0 km/h (đã bị loại khỏi tốc độ dòng xe). Tốc độ xe máy p5–p95: `IMG_0170` 8.6–36.5 km/h (max 46.9), `IMG_9470` 9.7–43.3 km/h (max 53.9)
+- [x] Độ cao camera: mặt cầu vượt ~5.5 m + điện thoại cầm tay ~1.3 m → **H = 6.8 m** cho cả 3 video (notebook 05 `doCaoMatCau`, `doCaoTayCam`) – 2026-12-01, chạy thử local; H tự tính vẫn in ra để so
+- [ ] Chạy lại notebook 05 trên Colab với H = 6.8 m (video nhãn mới có đuôi `__H6.8.mp4`)
 - [ ] Xem hết video nhãn tốc độ bằng mắt (xe nào tốc độ vô lý?)
-- [ ] **Chọn nguồn tốc độ thật** (xe chạy tốc độ biết trước + GPS / quãng đường vạch kẻ đo được) → chỉnh k, đo sai số
+- [x] Chọn nguồn tốc độ thật: **quay xe chạy tốc độ biết trước** (cách quay ở mục dưới) – 2026-12-01
+- [ ] Quay video tốc độ biết trước → chạy notebook 04 (tracks) + 05 → chỉnh k, đo sai số
 - [ ] Đạt mốc **M4**
 
 ## Ghép tracking với speed-monitor (2026-12-01)
@@ -35,11 +38,48 @@ Cập nhật lần cuối: 2026-12-01
 | Tên lớp | `motorcycle` → `motorbike`; thêm `bicycle` 0.6 m |
 | Box ma trên vỉa hè | Notebook 05: chỉ lấy điểm đáy nằm trong đa giác mặt đường (`heSoVideo[...]["vung_duong"]`). App: chưa có |
 | Góc cúi | Notebook 05: tự tính. Quỹ đạo xe chạy thẳng song song hội tụ ở 1 điểm trên đường chân trời → trung vị hàng giao điểm từng cặp quỹ đạo → `pitch = atan((cy − v0) / f)` |
-| Độ cao H | Notebook 05: trung vị phiếu H của **mọi** xe trong video (app chỉ giữ 60 xe gần nhất: trên `IMG_9470` H trôi 4.5 → 6.9 m theo thời gian) |
+| Độ cao H | Notebook 05: **6.8 m** = mặt cầu 5.5 m + tay cầm 1.3 m. H tự tính (trung vị phiếu của **mọi** xe trong video) chỉ để so; app chỉ giữ 60 xe gần nhất nên trên `IMG_9470` H trôi 4.5 → 6.9 m theo thời gian |
 | Dùng lại hệ số trong app | Notebook 05 lưu `data/toc_do/he_so/<video>.json` đúng định dạng preset → chép vào `references/speed-monitor/presets/` |
 | Code speed-monitor trên Colab | Chép thư mục `speed_monitor/` lên Drive `code/speed_monitor` (ghi nguồn + commit trong `code/NGUON_speed_monitor.txt`) |
 
-## Kết quả (notebook 05 trên Colab, 2026-12-01 – giống hệt bản chạy thử local CPU)
+## Kết quả với H = 6.8 m (chạy thử local CPU, 2026-12-01)
+
+Cùng góc cúi tự tính, tracker đã chọn + vùng mặt đường. Tốc độ tỉ lệ thuận với H nên chỉ đổi theo tỉ lệ 6.8 / H tự tính.
+
+| Video | H tự tính (m) | Tỉ lệ 6.8 / H tự tính | TB xe chạy | Xe máy: p5 / trung vị / p95 | Trung vị ô tô | Xe > 60 km/h |
+|---|---|---|---|---|---|---|
+| IMG_9470 | 5.21 | 1.31 | 36.1 | 13.5 / **37.0** / 56.5 | 34.3 | 11 / 541 |
+| IMG_0170 | 4.00 | 1.70 | 40.3 | 15.9 / **42.4** / 62.9 | 35.2 | 19 / 210 |
+| 1K79VO8VT | 4.50 | 1.51 | 39.9 | – / **40.0** / – | 36.6 | 0 / 19 |
+
+**Nhận xét:**
+- H tự tính từ bề rộng khung xe thấp hơn độ cao thật 23–41%. Lý do: khung xe máy gồm cả người lái và gương nên rộng hơn 0.71 m. Ba video lệch khác nhau nên **không dùng H tự tính được**.
+- Với H = 6.8 m, xe máy trung vị 37–42 km/h, 5% nhanh nhất từ 57–63 km/h trở lên, nhanh nhất 80 km/h. Hơi cao cho đường nội thành (giới hạn xe máy thường 40–50 km/h). Có thể H = 6.8 m còn hơi cao, hoặc HFOV 65° / góc cúi lệch → **video tốc độ biết trước sẽ quyết định k**.
+
+## Cách quay video tốc độ biết trước
+
+Mục đích: có tốc độ thật của từng lượt xe đi qua để chỉnh k và đo sai số.
+
+- **Vị trí và máy:**
+  - Đứng cùng cầu vượt, cùng góc máy với `IMG_0170` hoặc `IMG_9470`. Khi đó dùng lại được vùng mặt đường; góc cúi vẫn tự tính lại.
+  - Điện thoại kê cố định lên lan can hoặc chân máy, quay ngang, không zoom, 1080p 30 fps.
+  - Đo bằng thước độ cao điện thoại so với mặt cầu (thay số 1.3 m ước lượng).
+- **Xe thử:**
+  - 1 xe máy (thêm 1 ô tô nếu được). Người lái mặc áo hoặc đội mũ màu nổi để dễ tìm trong video.
+  - Chạy **đều ga** qua nửa dưới khung hình (vùng đo) ở 20, 30, 40 km/h, thêm 50 km/h nếu an toàn.
+  - Mỗi mức ≥ 3 lượt mỗi chiều (ra xa và lại gần camera). Giữ tốc độ ổn định từ ~50 m trước khi vào khung.
+- **Tốc độ thật:**
+  - Bật app ghi log GPS trên xe (ghi tốc độ theo giây). Đồng hồ xe máy thường báo cao hơn thật 5–10%, nên ưu tiên GPS.
+  - Ghi thêm số trên đồng hồ xe để đối chiếu.
+- **Khớp lượt với video:**
+  - Đầu video quay màn hình giờ của app GPS để đồng bộ giờ.
+  - Mỗi lượt đọc vào mic "lượt 3, 30 km/h, ra xa", hoặc ghi giờ bắt đầu từng lượt.
+- **Gửi kèm:** bảng `lượt | giờ | chiều | tốc độ GPS khi qua cầu`.
+- **Xử lý:**
+  - Chép video vào `data/test/videos`, chạy notebook 04 (tracks).
+  - Sau đó chạy notebook 05. Cần thêm 1 bước khớp lượt với ID track rồi tính sai số / k (viết khi có video).
+
+## Kết quả với H tự tính (notebook 05 trên Colab lần 1, 2026-12-01 – giống hệt bản chạy thử local CPU)
 
 HFOV 65°, k = 1 (chưa chỉnh), góc cúi và H tự tính, cùng hệ số cho cả 3 cách chạy của mỗi video. "Xe chạy" = bỏ xe < 5 km/h.
 
@@ -74,4 +114,6 @@ HFOV 65°, k = 1 (chưa chỉnh), góc cúi và H tự tính, cùng hệ số ch
 | 2026-12-01 | Không sửa code speed-monitor: app thay lớp `Detector` lúc chạy, notebook 05 dùng "detector giả" đọc tracks CSV | Repo của người khác; cập nhật speed-monitor không phải ghép lại |
 | 2026-12-01 | Góc cúi tự tính từ điểm hội tụ quỹ đạo xe | Kéo thanh trượt bằng mắt mất thời gian và không lặp lại được; lệch 1° → tốc độ lệch 5–6% |
 | 2026-12-01 | H cố định = trung vị phiếu của mọi xe trong video (notebook 05) | H của 60 xe gần nhất trôi 4.5–6.9 m trong 1 video → tốc độ cùng 1 xe phụ thuộc lúc nó đi qua |
+| 2026-12-01 | **H = 6.8 m** (mặt cầu 5.5 m + tay cầm 1.3 m) thay H tự tính | H tự tính thấp hơn 23–41% và lệch khác nhau giữa các video; độ cao cầu do người quay cung cấp |
+| 2026-12-01 | Nguồn tốc độ thật: quay xe chạy tốc độ biết trước + log GPS | Đo thẳng sai số và k; độ cao cầu chỉ sửa được H |
 | 2026-12-01 | Vùng mặt đường + bỏ xe < 5 km/h khỏi thống kê dòng xe | Box ma còn lại chủ yếu trên vỉa hè (GĐ 3) |

@@ -17,7 +17,9 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
   - chép `speed_monitor/` lên Drive `code/` cho Colab.
 - **Kết quả chạy thử local:** xe máy trung vị 28.6 / 24.9 / 26.5 km/h (3 video). Cùng hệ số camera thì ByteTrack đếm thừa 14–30% xe nhưng trung vị tốc độ chỉ lệch ≤ 0.4 km/h. Bỏ vùng mặt đường thì số xe < 5 km/h tăng 3–10 lần. Phiếu H từng xe 3.1–8.7 m → cần tốc độ thật để chỉnh k.
 - **Chạy notebook 05 trên Colab:** số giống hệt bản local. Kết quả lưu ở `data/toc_do/` (CSV, video nhãn tốc độ 30 s, bộ hệ số preset). Xem thử frame video: đường chân trời và vùng mặt đường đúng; xe máy p5–p95 khoảng 9–43 km/h.
-- **Tiếp theo:** xem hết video nhãn tốc độ; tìm nguồn tốc độ thật (xe chạy tốc độ biết trước / đo độ cao cầu vượt) để chỉnh k và đo sai số.
+- **Độ cao camera:** mặt cầu vượt ~5.5 m + điện thoại cầm tay ~1.3 m → H = 6.8 m. H tự tính (4.0–5.2 m) thấp hơn 23–41%. Chạy thử local notebook 05 với H = 6.8 m: xe máy trung vị 37 / 42 / 40 km/h, p95 57–63 km/h. Hơi cao cho nội thành → chờ video tốc độ biết trước để chỉnh k.
+- **Chốt nguồn tốc độ thật:** quay xe chạy tốc độ biết trước + log GPS. Cách quay ghi trong `04_uoc_luong_toc_do.md`.
+- **Tiếp theo:** chạy lại notebook 05 trên Colab (H = 6.8 m); quay video tốc độ biết trước.
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.

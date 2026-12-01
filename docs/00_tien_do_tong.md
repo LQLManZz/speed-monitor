@@ -15,7 +15,7 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 | 1 | Xử lý dữ liệu & chia tập | 🟨 | [01_xu_ly_du_lieu.md](01_xu_ly_du_lieu.md) | Đã chạy Colab đủ 17 video (2347 ảnh, 64 785 box tự động); chờ rà soát nhãn |
 | 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. 2b: chọn `yolo26s_1280` (F1 0.77, recall 0.67, xe nhỏ 0.60, 42.7 FPS T4). Đã thử train đủ 60 epoch và YOLO26m (chỉ +0.02, chậm 2.6 lần) → trần là chất lượng nhãn nháp |
 | 3 | Chọn thuật toán Multi-Object Tracking | ✅ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | BoT-SORT tắt GMC, `track_buffer` 60 + lọc box lồng nhau + ghép track (`botsort_khong_gmc_buf60_loc_ghep`): 33.8 ID mới giữa khung / phút (ByteTrack 125), track TB 4.1 s, ~32 FPS trên T4. Box ma còn lại chủ yếu trên vỉa hè, không làm sai tốc độ xe đang chạy → xử lý bằng ROI ở GĐ 4. Chưa có IDF1/HOTA (không có nhãn ID) |
-| 4 | Hiệu chỉnh & ước lượng tốc độ | 🟨 | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Đã ghép với thuật toán của `references/speed-monitor`: notebook 05 (tracks CSV → km/h, góc cúi tự tính, vùng mặt đường) + app local (`src/chay_speed_monitor.py`). Xe máy trung vị 25–29 km/h (hợp lý). Chưa có tốc độ thật để chỉnh k / đo sai số |
+| 4 | Hiệu chỉnh & ước lượng tốc độ | 🟨 | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Đã ghép với thuật toán của `references/speed-monitor`: notebook 05 (tracks CSV → km/h, góc cúi tự tính, vùng mặt đường) + app local (`src/chay_speed_monitor.py`). H = 6.8 m (cầu vượt 5.5 m + tay cầm): xe máy trung vị 37–42 km/h. Chờ video xe chạy tốc độ biết trước để chỉnh k / đo sai số |
 | 5 | Tối ưu thời gian thực & demo | ⬜ | – | Đo FPS end-to-end, xuất video demo |
 
 ## Mốc quan trọng
@@ -32,7 +32,7 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 
 | Vấn đề | Ảnh hưởng | Hướng xử lý | Trạng thái |
 |---|---|---|---|
-| Chưa có tốc độ thật (ground truth) | Không đo được sai số tốc độ, không chỉnh được hệ số k; độ cao camera H tự tính dao động 3–9 m theo từng xe | Quay thêm video có xe chạy tốc độ biết trước / GPS; hoặc đo bằng khoảng cách vạch kẻ | Mở |
+| Chưa có tốc độ thật (ground truth) | Không đo được sai số tốc độ, không chỉnh được hệ số k; độ cao camera H tự tính thấp hơn thật 23–41% (đã thay bằng 6.8 m) | Quay xe chạy tốc độ biết trước + log GPS (cách quay trong `04_uoc_luong_toc_do.md`) | Mở – chờ quay |
 | Chưa biết video nào camera đứng yên | Video camera rung không dùng homography cố định được | Bước 3 notebook 01 đo tự động + xem preview | Mở |
 | Lớp `bicycle` (112 box) và `bus` (964 box, test chỉ 13) rất ít | Detector yếu ở lớp này, không đánh giá được trên test | Gộp lớp hoặc bổ sung dữ liệu ngoài | Mở |
 | Nhóm A (quay đêm) không dùng được để đo tốc độ; nhóm B chỉ có 6.6 s trong test | Đánh giá tốc độ chỉ dựa vào nhóm B/C/D | Quay thêm video camera cố định, có cả cảnh đêm | Mở |
