@@ -22,6 +22,14 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
 - **Notebook 05 trên Colab lần 2 (H = 6.8 m):** bảng kết quả giống hệt bản local. Đã xuất video nhãn `__H6.8.mp4` và ghi đè preset `data/toc_do/he_so/*.json` (H 6.8, không tự tính H).
 - **Tiếp theo:** xem video nhãn `__H6.8`; quay video tốc độ biết trước.
 
+## 2026-12-02
+
+- **Tốc độ chuẩn có sẵn trong nhóm C:** bạn của user chạy 40 km/h (theo đồng hồ xe), xe tay ga trắng, mũ xanh, áo be.
+  - `IMG_0170` #22: đo được 44.7 km/h → cao hơn đồng hồ xe 12%.
+  - `IMG_0173` #12: đo được 51.3 km/h nhưng góc cúi chưa tin được (video 10.5 s, chỉ 5 quỹ đạo thẳng). Tốc độ lệch ~13% cho mỗi 1° góc cúi.
+  - Chạy tracking local CPU cho `IMG_0173` / `IMG_0169` (0.42–0.5 s/khung, `IMG_0169` mất 38 phút). Xếp hạng màu 527 xe máy trong `IMG_0169` chưa thấy xe bạn user.
+- **Tiếp theo:** xin user thời điểm các lượt còn lại → đủ lượt thì chốt k (hoặc chỉnh H / góc cúi).
+
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.
 - **Nguyên nhân:**

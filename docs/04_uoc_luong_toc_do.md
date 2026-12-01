@@ -56,6 +56,20 @@ Cùng góc cúi tự tính, tracker đã chọn + vùng mặt đường. Tốc �
 - H tự tính từ bề rộng khung xe thấp hơn độ cao thật 23–41%. Lý do: khung xe máy gồm cả người lái và gương nên rộng hơn 0.71 m. Ba video lệch khác nhau nên **không dùng H tự tính được**.
 - Với H = 6.8 m, xe máy trung vị 37–42 km/h, 5% nhanh nhất từ 57–63 km/h trở lên, nhanh nhất 80 km/h. Hơi cao cho đường nội thành (giới hạn xe máy thường 40–50 km/h). Có thể H = 6.8 m còn hơi cao, hoặc HFOV 65° / góc cúi lệch → **video tốc độ biết trước sẽ quyết định k**.
 
+## Tốc độ chuẩn có sẵn trong nhóm C (2026-12-02)
+
+Bạn của user chạy xe tay ga trắng, mũ xanh dương, áo be, **40 km/h theo đồng hồ xe**, đi thẳng ổn định. Tracks của `IMG_0173` và `IMG_0169` được chạy local trên CPU (`src/tracking_xe.py`, không có `ghepTrack`). Tốc độ tính với H = 6.8 m.
+
+| Video | Track | Chiều | Góc cúi | Đo được (km/h) | Đo / 40 |
+|---|---|---|---|---|---|
+| IMG_0170 | #22 (3.9–5.5 s) | lại gần | 6.53° (tự tính, 47 quỹ đạo) | **44.7** | 1.12 |
+| IMG_0173 | #12 (2.1–3.4 s) | lại gần | 7° mặc định (chỉ 5 quỹ đạo thẳng → không tự tính được) | 51.3 | (chưa dùng) |
+| IMG_0169 | chưa tìm thấy | | 10.27° (164 quỹ đạo) | | |
+
+- **Tốc độ rất nhạy với góc cúi:** lệch 1° thì tốc độ lệch ~13%. Ví dụ #22 đo được 55.4 / 48.0 / 44.7 / 42.1 / 37.2 km/h ứng với góc cúi 5 / 6 / 6.53 / 7 / 8°. Video `IMG_0173` ngắn (10.5 s) nên chưa tin được tốc độ #12.
+- **Kết luận tạm từ 1 lượt:** với H 6.8 m, ước lượng cao hơn đồng hồ xe khoảng 12%. Đồng hồ xe máy thường báo cao hơn thật 5–10% → so với tốc độ thật có thể cao hơn 17–23%. Cần thêm lượt (thời điểm cụ thể từ user) trước khi chốt k.
+- Thử tìm chân trời từ vạch kẻ đường (Hough trên ảnh nền) → bắt nhầm lan can, bỏ.
+
 ## Cách quay video tốc độ biết trước
 
 Mục đích: có tốc độ thật của từng lượt xe đi qua để chỉnh k và đo sai số.
