@@ -28,7 +28,8 @@ Cập nhật lần cuối: 2026-12-02
 | Xác nhận track: ≥ 3 frame **và** conf TB ≥ 0.35 mới hiện; tạo track mới từ conf ≥ 0.45 (cũ 0.25) | Xem bảng dò ngưỡng |
 | Hiện box detect thật thay box Kalman | Không đổi kết quả khi đọc đủ frame (xem trên), giữ vì không tốn gì và đúng khi bỏ frame |
 | `src/thu_tracker.py`: cache box detect (`data/tracking/det/yolo26s_736x1280/*.npz`), dò 18 cách lọc chỉ bằng CPU | Bảng dưới |
-| Notebook 06: thêm lớp **person** (nhãn nháp yolo26x COCO), bỏ nhãn xe 2 bánh trùng người đi bộ, train tiếp từ `yolo26s_1280.pt` | Chạy thử BƯỚC 2 local trên 20 ảnh: +258 box person (chủ yếu người lái, như COCO), bỏ 1 nhãn (đúng là người đứng). **Chưa train** |
+| Notebook 06 bản 1: thêm lớp **person** (mọi box person yolo26x, cả người lái), bỏ nhãn xe 2 bánh trùng người mà yolo26x không thấy xe | **Lỗi**, user thấy ở lưới xem tận mắt: 76/76 nhãn bị bỏ (ngưỡng 0.6/0.3) gần như toàn xe máy thật chụp thẳng mặt (box person yolo26x bao trọn xe, chiếc xe thì yolo26x bỏ sót → chỉnh IoU không tách được) + 27 830 box person gán cả người lái. Run `yolo26s_1280_person` bỏ |
+| Notebook 06 bản 2: **không bỏ nhãn xe nào**; person chỉ thêm khi (1) không nằm trong box xe (nhãn gốc / xe 2 bánh yolo26x, phần chứa < 30%), (2) cao/rộng ≥ 2.2, (3) vùng chân (nửa dưới box kéo xuống 30%) không có xe 2 bánh → run `yolo26s_1280_nguoi_di_bo` | Đo trên dự đoán yolo26x đã lưu: (1) còn 6083 box, lẫn nhiều người lái (xe mà nhãn nháp + yolo26x đều sót); (2) cao/rộng < 1.9 gần như toàn người lái, ≥ 2.2 phần lớn người đứng → 1636 box nhưng vẫn ~15% người lái nhìn từ sau / ngang (nhãn chỉ bao phần xe); (3) bỏ thêm 224 (~3/4 là người lái) → **1412 box**, xem 40 mẫu ~95% người đứng / đi bộ. Chạy thử nguyên văn cell 5 local khớp số. **Chưa train** |
 
 ## Tốc độ (GTX 1650 4 GB, video `IMG_0170` 1920×1080, 200 frame)
 
@@ -85,7 +86,8 @@ Chỉ số: **xe thật** = track ≥ 50% thời gian trong vùng mặt đườn
 - [x] Vùng mặt đường, xác nhận track, box detect thật trong app – 2026-12-02
 - [x] Dò ngưỡng + kiểm tra bằng đo tốc độ → `tracker_chon.yaml` (bản cũ: `tracker_chon_truoc_gd5.yaml`) – 2026-12-02
 - [x] Viết notebook 06 + chạy thử BƯỚC 2 local – 2026-12-02
-- [ ] Chạy notebook 06 trên Colab (~2 giờ T4) → `model/yolo26s_1280_person.pt`
+- [x] Sửa BƯỚC 2 notebook 06: không bỏ nhãn xe, person chỉ cho người đi bộ / đứng – 2026-12-02
+- [ ] Chạy notebook 06 trên Colab (~2 giờ T4) → `model/yolo26s_1280_nguoi_di_bo.pt`
 - [ ] Local: xuất engine model mới, `thu_tracker.py --cache --model ...`, so track ma / phút. Thay model nếu track ma giảm ≥ 30% và recall / recall xe nhỏ không giảm quá 0.01
 - [ ] Mở app giao diện xem 3 video bằng mắt (FPS trên app, box bám xe)
 - [ ] Camera thật: nguồn đọc luồng riêng lấy frame mới nhất + tracker hiểu thời gian khi bỏ frame (`--buoc 2/3` của `thu_tracker.py` để đo)
@@ -106,3 +108,4 @@ Chỉ số: **xe thật** = track ≥ 50% thời gian trong vùng mặt đườn
 | 2026-12-02 | `new_track_thresh` 0.45, xác nhận 3 frame, conf TB ≥ 0.35, vùng mặt đường trước tracker | Track ma −60%, xe chạy được đo −0.2 / −0.5%, tốc độ trung vị không đổi; 0.55 bắt đầu mất xe chạy |
 | 2026-12-02 | Không tìm cách sửa "box trễ" thêm cho video | Đo được box Kalman chỉ lệch 0.9% chiều cao xe khi đọc đủ frame |
 | 2026-12-02 | Thêm lớp person thay vì CVAT ảnh âm | Người đi bộ là loại box ma trong đường khó lọc nhất; nhãn person lấy tự động từ yolo26x, không tốn công gán tay |
+| 2026-12-02 | Person = chỉ người đi bộ / đứng (ngoài box xe, cao/rộng ≥ 2.2, dưới chân không có xe 2 bánh); không bỏ nhãn xe nào | yolo26x hay sót xe máy chụp thẳng mặt → luật "thấy người, không thấy xe" xoá nhầm xe thật; người lái mang nhãn person chỉ trùng lên xe máy, không giúp tách người đi bộ |
