@@ -58,6 +58,8 @@ Cùng góc cúi tự tính, tracker đã chọn + vùng mặt đường. Tốc �
 - H tự tính từ bề rộng khung xe thấp hơn độ cao thật 23–41%. Lý do: khung xe máy gồm cả người lái và gương nên rộng hơn 0.71 m. Ba video lệch khác nhau nên **không dùng H tự tính được**.
 - Với H = 6.8 m, xe máy trung vị 37–42 km/h, 5% nhanh nhất từ 57–63 km/h trở lên, nhanh nhất 80 km/h. Hơi cao cho đường nội thành (giới hạn xe máy thường 40–50 km/h). Có thể H = 6.8 m còn hơi cao, hoặc HFOV 65° / góc cúi lệch → **video tốc độ biết trước sẽ quyết định k**.
 
+> **Tạm dừng 2026-12-02:** thuật toán đo tốc độ do người khác phụ trách. Phần dưới là kết quả bàn giao, notebook 05 chưa sửa cách hiệu chỉnh.
+
 ## Tốc độ chuẩn có sẵn trong nhóm C (2026-12-02)
 
 Bạn của user chạy xe tay ga trắng, mũ xanh dương, áo be, balo trắng, **40 km/h theo đồng hồ xe**, đi thẳng ổn định. User chỉ ra 9 lượt (danh sách ở `data/metadata/toc_do_chuan.csv` trên Drive).

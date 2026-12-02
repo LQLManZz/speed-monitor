@@ -36,7 +36,11 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
   - Từ tốc độ mọi xe ổn định: 23%.
   - Từ chiều cao box: **19%** (lớn nhất 51%), HFOV khớp 48–50°.
   - Các cách lệch nhau 50–100 px chân trời → chưa đủ chính xác.
-- **Tiếp theo:** chờ user chọn: đưa cách chiều cao box + HFOV 48° vào notebook 05 (sai số ~20%), hoặc đo khoảng cách thật trên mặt đường.
+- **Tạm dừng giai đoạn 4:** thiết kế thuật toán đo tốc độ do người khác phụ trách. Phần việc của user là tối ưu detection và tracking. Để lại cho người phụ trách tốc độ:
+  - kết quả trong `04_uoc_luong_toc_do.md`;
+  - danh sách 9 lượt tốc độ chuẩn `data/metadata/toc_do_chuan.csv`;
+  - notebook 05 (H 6.8 m, chưa sửa cách hiệu chỉnh).
+- **Tiếp theo:** quay lại tối ưu detection (GĐ 2) và tracking (GĐ 3).
 
 ## 2026-11-30
 - **Đã làm:** xem video so sánh lần 2, thấy 2 lỗi: (a) box ma / 2 box cho 1 xe, (b) xe bị che xong ra ID mới. Phân tích lại track lần 2 để tìm nguyên nhân rồi sửa notebook 04.
