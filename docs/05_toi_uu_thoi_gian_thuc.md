@@ -168,6 +168,37 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 - Bản ghi < 5 km/h còn lại trên `IMG_9470` chủ yếu là xe thật dừng ở nút giao / đỗ sát lề, không phải người đi bộ → lớp person không có gì để sửa ở đây.
 - Còn giá trị khi **chưa có vùng mặt đường** (camera mới chưa vẽ vùng): track ma −39%. Giữ file `.pt` + engine để thử lại khi làm camera thật.
 
+## Demo trên 9 video ngày trước khi bàn giao (2026-12-02)
+
+`src/demo_tracking.py`: chạy đúng cấu hình bàn giao (engine 736×1280 + `tracker_chon.yaml` có lớp ổn định + nối 0.5) trên 9 video ngày **chưa dùng để chỉnh tracker** (nhưng có trong train / val của detector → không phải video lạ hoàn toàn). User vẽ vùng mặt đường cho từng video (`data/toc_do/vung_duong/<video>.json`). Ra: video có box + "ID lớp" + vệt 1.5 s + vùng (`demo/<video>.mp4`, 4.5 GB; bản nén để gửi ở `demo/gui/`, 161 MB, `ffmpeg -i <vào> -c:v libx264 -crf 28 -preset veryfast <ra>`), ảnh giữa video (`demo/anh/`), bảng `demo/tong_ket.csv`. Chạy thêm `--khong-vung` để so.
+
+| Video | Dài (s) | Ảnh | FPS* | ID | Xe chạy | Xe chạy / phút | Track < 1 s | Đứng yên | Track xe chạy trung vị (s) | Nối |
+|---|---|---|---|---|---|---|---|---|---|---|
+| IMG_0169 | 181.1 | 1080p | 20.9 | 966 | 860 | 285 | 187 | 106 | 5.0 | 46 |
+| IMG_0172 | 18.2 | 1080p | 20.4 | 151 | 123 | 405 | 19 | 28 | 4.1 | 3 |
+| IMG_0173 | 10.5 | 1080p | 21.3 | 88 | 58 | 331 | 14 | 30 | 5.2 | 0 |
+| IMG_9468 | 122.2 | 1080p | 27.9 | 784 | 697 | 342 | 65 | 87 | 6.1 | 18 |
+| IMG_9471 | 120.2 | 1080p | 29.9 | 857 | 723 | 361 | 143 | 134 | 3.9 | 28 |
+| IMG_9472 | 153.1 | 1080p | 28.9 | 958 | 828 | 325 | 121 | 130 | 5.5 | 38 |
+| 1K79VO8I8 | 42.6 | 720p | 35.6 | 224 | 170 | 240 | 41 | 54 | 3.1 | 9 |
+| 1K79VO8LS | 14.4 | 720p | 34.8 | 120 | 94 | 393 | 18 | 26 | 2.5 | 4 |
+| 1K79VO8PD | 14.8 | 720p | 34.8 | 116 | 92 | 373 | 21 | 24 | 4.0 | 1 |
+| **Tổng 11.3 phút** | | | | **4264** | **3645** | | **629 (15%)** | **619 (15%)** | | **147** |
+
+\* FPS = detect + track **tuần tự** (không có luồng đọc trước như app; app đạt 35 FPS ở 1080p). Cùng code, lần chạy `--khong-vung` ra 27–30 FPS cho các video 1080p → con số dao động theo máy (GPU / đọc file Drive), không phải do vùng.
+"Xe chạy" = ID đi được ≥ 1 chiều cao box; "đứng yên" = phần còn lại (xe đỗ, xe chờ đèn, box ma đứng yên).
+
+**Có vùng so với không vùng:** ID 4297 → 4264 (−0.8%), đứng yên 637 → 619, xe chạy 3660 → 3645. Vùng gần như không đổi kết quả trên 9 video này vì (1) lớp xác nhận 3 frame + conf ≥ 0.35 + `new_track_thresh` 0.45 đã bỏ phần lớn box ma, (2) vùng vẽ rộng sát vỉa hè và còn nới thêm 3% chiều rộng ảnh. Vẫn giữ vùng: rẻ, và có ích hơn khi camera nhìn nhiều vỉa hè.
+
+**Xem ảnh chụp giữa video:**
+- Box bám xe, vệt đường đi mượt, màu theo ID không đổi trên đoạn xe chạy qua → không thấy ID nhảy giữa chừng ở xe gần / tầm trung.
+- **Xe vừa vào từ mép dưới chưa có box** (bị cắt nửa + cần 3 frame để xác nhận) → điểm đầu của track ở mép dưới không có; phía tốc độ chỉ đo khi xe đã vào hẳn khung.
+- **Xe đỗ trên vỉa hè sát mép vùng** vẫn có track (`IMG_0173` góc trái dưới, `1K79VO8I8` vỉa hè trái do vùng vẽ phủ vỉa hè) → thuộc nhóm "đứng yên", đúng giới hạn 1 của [06](06_giao_dien_tracking.md).
+- Xe xa (cuối đường) box dày, chồng nhau, ID đổi nhiều → phần lớn trong 15% track < 1 s; đúng giới hạn 5.
+- Lớp: ô tô van đôi khi ra `truck` (lớp ổn định giữ nguyên `truck` suốt ID) → nhầm car / truck là của detector, không phải nhảy lớp.
+
+**Kết luận:** chạy ổn trên 9 video ngày khác góc quay, không lộ lỗi mới ngoài các giới hạn đã ghi ở [06](06_giao_dien_tracking.md) → đủ để bàn giao.
+
 ## Checklist
 - [x] Đo nền FPS app local (16.6 FPS) – 2026-12-02
 - [x] TensorRT FP16 736×1280 + kiểm tra giống `.pt` (99.5%) – 2026-12-02
@@ -184,6 +215,8 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 - [x] Chốt phạm vi chỉ ban ngày (không làm nhãn ảnh đêm) – 2026-12-02
 - [x] Viết giao diện cho người làm thuật toán tốc độ: [06_giao_dien_tracking.md](06_giao_dien_tracking.md), chạy thử ví dụ OK – 2026-12-02
 - [x] Lớp ổn định theo ID + nối track online ngưỡng 0.5 → bật trong `tracker_chon.yaml` – 2026-12-02
+- [x] Demo 9 video ngày có vùng mặt đường do user vẽ (`src/demo_tracking.py`): không lộ lỗi mới → đủ bàn giao – 2026-12-02
+- [x] Notebook 07 (detect + tracking video bất kỳ) + 08 (thêm tốc độ), chịu được model đổi: lớp xe theo tên, cỡ ảnh từ model, tự chuẩn hoá video HDR – 2026-12-02
 - [ ] Camera thật: nguồn đọc luồng riêng lấy frame mới nhất + tracker hiểu thời gian khi bỏ frame (`--buoc 2/3` của `thu_tracker.py` để đo)
 - [ ] Đạt mốc **M5**
 

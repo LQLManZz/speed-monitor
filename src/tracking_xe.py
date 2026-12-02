@@ -3,7 +3,7 @@
 # Dùng cho app speed-monitor chạy thời gian thực (xem src/chay_speed_monitor.py) và script đo src/thu_tracker.py.
 #
 # Mỗi frame:
-#   1. phatHien(frame) : detect conf 0.1 -> bỏ lớp person (nếu model có) -> bỏ box ngoài vùng mặt đường -> locBoxLongNhau
+#   1. phatHien(frame) : detect conf 0.1 -> chỉ giữ lớp xe (theo tên lớp) -> bỏ box ngoài vùng mặt đường -> locBoxLongNhau
 #   2. theoDoi(det)    : tracker.update -> lấy box detect thật của frame này (không lấy box Kalman)
 #                        -> chỉ trả track đã xác nhận (đủ số lần khớp + conf trung bình đủ cao)
 #
@@ -42,12 +42,21 @@ macDinhThem = {
     "noi_track": False,             # True = ID mới vừa xác nhận mà khớp 1 xe vừa mất dấu -> trả lại ID cũ của xe đó
     "noi_khe_toi_da": 60,           # xe mất dấu tối đa 60 frame (2 s) mới còn được nối
     "noi_sai_toi_da": 1.0,          # điểm đáy ID mới cách vị trí ngoại suy của xe cũ < 1.0 chiều cao box
-    "nhom_lop": {0: 2, 2: 2, 1: 4, 3: 4, 4: 4},   # chỉ nối trong cùng nhóm: 2 bánh (bicycle, motorcycle) / 4 bánh
+    "nhom_lop": {0: 2, 2: 2, 1: 4, 3: 4, 4: 4},   # chỉ nối trong cùng nhóm: 2 bánh / 4 bánh. Chỉ dùng khi không biết
+                                                   # tên lớp; có tên lớp thì nhóm theo tên (tenXe2Banh / tenXe4Banh)
 }
+
+# Nhận lớp xe theo TÊN (không theo số thứ tự) -> model train lại đổi thứ tự lớp, thêm lớp person / lớp khác,
+# hay dùng model COCO gốc (80 lớp) vẫn chỉ track xe và nhóm 2 / 4 bánh vẫn đúng.
+# Lưu ý: model đặt tên lớp lạ (không có trong 2 tập dưới) -> giữ mọi lớp trừ person, coi là 4 bánh (in cảnh báo)
+tenXe2Banh = {"bicycle", "motorcycle", "motorbike", "scooter", "xe_may", "xe_dap"}
+tenXe4Banh = {"car", "bus", "truck", "van", "pickup", "trailer", "o_to", "xe_buyt", "xe_tai"}
 
 
 def docKichThuoc(chuoi):
-    # "1280" -> 1280 ; "736x1280" -> [736, 1280] (cao x rộng, cách ultralytics nhận imgsz chữ nhật)
+    # "1280" -> 1280 ; "736x1280" -> [736, 1280] (cao x rộng, cách ultralytics nhận imgsz chữ nhật) ; None -> None
+    if chuoi is None:
+        return None
     chuoi = str(chuoi).lower()
     if "x" in chuoi:
         cao, rong = chuoi.split("x")
@@ -123,6 +132,7 @@ class BoTrackXe:
         # vungDuong : list (x %, y %) hoặc None = cả khung hình
         # thayCaiDat: dict ghi đè tracker_chon.yaml (src/thu_tracker.py dùng để dò tham số)
         # napModel  : False = không nạp detector (thu_tracker.py chỉ cho tracker chạy trên box đã cache)
+        # kichThuocAnh: None = cỡ ảnh lúc train của model (.pt lưu trong train_args), không đọc được thì 1280
         self.caiDat = docTrackerChon(fileTrackerChon)
         self.caiDat.update(thayCaiDat or {})
         self.kichThuocAnh = kichThuocTuTen(fileModel, docKichThuoc(kichThuocAnh))
@@ -140,7 +150,12 @@ class BoTrackXe:
             self.thietBi = thietBi or ("cuda:0" if torch.cuda.is_available() else "cpu")
             self.model = YOLO(str(fileModel), task="detect")
             self.tenLop = {int(k): str(v) for k, v in self.model.names.items()}
+            if self.kichThuocAnh is None:
+                self.kichThuocAnh = (getattr(self.model, "ckpt", None) or {}).get("train_args", {}).get("imgsz")
+        if self.kichThuocAnh is None:
+            self.kichThuocAnh = 1280
         self.caiDat["device"] = self.thietBi
+        self.nhomLopCache = (None, None)       # (tenLop đã tính, {chỉ số lớp xe: 2 / 4})
         self.datVungDuong(vungDuong)
         self.reset()
 
@@ -207,12 +222,29 @@ class BoTrackXe:
                                     device=self.thietBi, verbose=False)[0]
         return ketQua.boxes.cpu().numpy()
 
+    def nhomLop(self):
+        # {chỉ số lớp xe: 2 (2 bánh) / 4 (4 bánh)} tính theo TÊN lớp của model ; lớp không phải xe không có trong dict
+        # Lưu ý: chưa biết tên lớp (napModel=False mà chưa gán tenLop) -> dùng nhom_lop theo số trong tracker_chon.yaml
+        if self.nhomLopCache[0] is self.tenLop:
+            return self.nhomLopCache[1]
+        if not self.tenLop:
+            nhom = {int(k): v for k, v in self.caiDat["nhom_lop"].items()}
+        else:
+            nhom = {k: 2 if v.lower() in tenXe2Banh else 4 for k, v in self.tenLop.items()
+                    if v.lower() in tenXe2Banh | tenXe4Banh}
+            if not nhom:
+                print("[BoTrackXe] CẢNH BÁO: không lớp nào của model có tên xe quen (", list(self.tenLop.values()),
+                      ") -> giữ mọi lớp trừ person, coi là 4 bánh. Sửa tenXe2Banh / tenXe4Banh trong tracking_xe.py")
+                nhom = {k: 4 for k, v in self.tenLop.items() if v.lower() != "person"}
+        self.nhomLopCache = (self.tenLop, nhom)
+        return nhom
+
     def locDet(self, det):
-        # các bước lọc trước tracker: bỏ lớp person -> vùng mặt đường -> box lồng nhau
+        # các bước lọc trước tracker: chỉ giữ lớp xe (bỏ person, lớp khác) -> vùng mặt đường -> box lồng nhau
         from ultralytics.engine.results import Boxes
-        lopPerson = [k for k, v in self.tenLop.items() if v == "person"]
-        if lopPerson and len(det):
-            det = Boxes(det.data[~np.isin(det.cls, lopPerson)], det.orig_shape)
+        lopXe = list(self.nhomLop())
+        if self.tenLop and len(det):
+            det = Boxes(det.data[np.isin(det.cls, lopXe)], det.orig_shape)
         det = self.locVungDuong(det)
         if self.coLoc:
             det = self.locBoxLongNhau(det)
@@ -224,7 +256,7 @@ class BoTrackXe:
     def timTrackCu(self, xDay, yDay, cao, lop, dangCo):
         # ID mới vừa xác nhận -> id trả ra của xe vừa mất dấu khớp nó nhất (None nếu không có)
         # Lưu ý: chỉ xét xe mất 1..noi_khe_toi_da frame, cùng nhóm lớp, chiều cao box gần bằng (0.6-1.67 lần)
-        nhomLop = self.caiDat["nhom_lop"]
+        nhomLop = self.nhomLop()
         idTot, saiTot = None, float(self.caiDat["noi_sai_toi_da"])
         for idRa, tt in self.ttRa.items():
             khe = self.soFrame - tt["cuoi"]

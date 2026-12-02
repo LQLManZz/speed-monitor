@@ -39,9 +39,14 @@ while True:
 # đổi sang video khác: boTrack.datVungDuong(vungMoi) ; boTrack.reset()  (ID đếm lại từ 1)
 ```
 
+**Không muốn viết code:** 2 notebook chạy trên Colab hoặc máy local, điền tên video rồi chạy từ trên xuống:
+- [`notebook-colab/07_chay_tracking_video.ipynb`](../notebook-colab/07_chay_tracking_video.ipynb): detect + tracking → `data/chay_video/<video>__<model>/` gồm `tracks.csv` (frame, id, x1, y1, x2, y2, conf, lop, ten_lop), video có box / ID / vệt, thống kê.
+- [`notebook-colab/08_chay_tracking_toc_do.ipynb`](../notebook-colab/08_chay_tracking_toc_do.ipynb): như trên + tốc độ bằng thuật toán speed-monitor (dùng lại `tracks.csv` của 07 nếu cùng model / tracker / vùng) → `toc_do.csv`, video nhãn tốc độ, biểu đồ, `he_so.json`.
+- Model đổi không phải sửa notebook: lớp xe nhận theo **tên lớp** (thêm lớp person, đổi thứ tự lớp, model COCO 80 lớp vẫn chỉ track xe), cỡ ảnh đọc từ model, tên model sai thì dùng model mặc định (`modelMacDinh` trong [`src/chay_video.py`](../src/chay_video.py)); video iPhone HDR / 10-bit tự chuẩn hoá như notebook 01. Colab đọc `tracking_xe.py` + `chay_video.py` ở Drive `code/` → sửa `src/` thì chép lại.
+
 - `capNhat(frame)` nhận 1 frame BGR (như `cv2.VideoCapture.read()`), mọi độ phân giải, trả **list các xe đang được theo dõi ở frame đó**: `(x1, y1, x2, y2, id, conf, tên lớp)`.
 - Toạ độ: **pixel của frame gốc** (không phải ảnh thu nhỏ), `(x1, y1)` góc trên trái, `(x2, y2)` góc dưới phải.
-- Tên lớp: `bicycle`, `car`, `motorcycle`, `bus`, `truck`. Model có thêm lớp `person` thì đã bị bỏ trước khi trả.
+- Tên lớp: `bicycle`, `car`, `motorcycle`, `bus`, `truck` (tên của model). Chỉ lớp có tên xe (`tenXe2Banh` / `tenXe4Banh` trong `tracking_xe.py`) được track; `person` và lớp khác bị bỏ trước tracker.
 - `id`: số nguyên, giữ nguyên cho 1 xe suốt lúc còn theo dõi được. Xe mất dấu ≤ 2 s (bị cột / cây / xe khác che) rồi hiện lại: nếu khớp hướng chạy thì **vẫn trả ID cũ** (`noi_track`); mất > 2 s thì ID đó không dùng lại. ID không liên tục (có thể nhảy cóc, có thể ≥ 1 000 000 trong trường hợp hiếm).
 - Lớp: là **lớp xuất hiện nhiều nhất của ID tính đến frame đó** (`lop_on_dinh`), không nhảy car ↔ truck giữa các frame.
 - Muốn tách detect sang luồng khác cho nhanh (cách app làm để đạt 35 FPS): `detTho = boTrack.detectTho(frame)` ở luồng phụ, rồi `boTrack.capNhat(frame, detTho)` ở luồng chính.
@@ -57,6 +62,8 @@ while True:
 | Rác < 5 km/h | 17 / 542 và 1 / 206 bản ghi (chủ yếu xe dừng thật) | như trên |
 | ID đứt / đổi | ~31 ID mới giữa khung / phút, track dài TB 5.0 s; ID đổi lớp 0.9% | `thu_tracker.py`, `moi45_c35_noi05` |
 | Box rung | Điểm đáy lệch khỏi đường thẳng (cửa sổ 0.5 s): trung vị 1.1%, p90 2.8% chiều cao box | đo 2026-12-02 |
+
+**Demo trên 9 video ngày khác** (chưa dùng để chỉnh tracker, 11.3 phút, có vùng mặt đường): 4264 ID, 3645 xe chạy, 15% track < 1 s, 15% ID đứng yên, 147 lần nối; không lộ lỗi mới ngoài các giới hạn dưới đây. Chi tiết + cách xem lại: [05 – Demo](05_toi_uu_thoi_gian_thuc.md), chạy `src/demo_tracking.py`.
 
 ## Giới hạn – phía tính tốc độ cần xử lý
 
