@@ -18,7 +18,9 @@
 #   do_tre_tb              : điểm đáy box Kalman lệch box detect bao nhiêu chiều cao box (trung bình)
 #   tl_tre_10              : tỉ lệ box lệch > 10% chiều cao -> box "trễ / lệch khỏi xe" nếu hiện box Kalman
 # Lưu ý:
-#  - vùng mặt đường lấy từ data/toc_do/he_so/<video>.json (notebook 05). Dùng để CHẤM cả cách không lọc vùng
+#  - vùng mặt đường lấy từ data/toc_do/vung_duong/<video>.json (vẽ tay) rồi he_so/<video>.json (notebook 05).
+#    Dùng để CHẤM cả cách không lọc vùng
+#  - --video <tên> : chạy video khác (vd video chưa dùng để chỉnh ngưỡng), kết quả ghi file riêng có tên video
 #  - luật chọn: ít track_ma_phut nhất, với xe_that_frame >= 97% cách nhiều nhất
 #    Lưu ý: KHÔNG dùng conf để định nghĩa box ma (cách lọc theo conf sẽ tự thắng); id_moi_giua_khung tăng giả khi
 #    xác nhận nhiều frame (track hiện muộn vài frame -> điểm đầu đã vào giữa khung) -> chỉ để xem, không dùng chọn
@@ -45,11 +47,13 @@ thamSo.add_argument("--kich-thuoc-anh", default="1280")
 thamSo.add_argument("--cache", action="store_true", help="detect và lưu box (cần GPU)")
 thamSo.add_argument("--buoc", type=int, default=1, help="đưa 1 frame mỗi <buoc> frame cho tracker")
 thamSo.add_argument("--chi", nargs="*", default=None, help="chỉ chạy các cách có tên này")
+thamSo.add_argument("--video", nargs="*", default=None, help="tên video (không đuôi) thay cho 3 video đo tốc độ, "
+                    "vd video chưa dùng để chỉnh ngưỡng")
 args = thamSo.parse_args()
 
 thuMucDuAn = Path(args.du_an)
 fileTrackerChon = thuMucDuAn / "data" / "tracking" / "tracker_chon.yaml"
-dsVideo = ["IMG_9470", "IMG_0170", "1K79VO8VT_6FAK6C"]      # 3 video dùng đo tốc độ
+dsVideo = args.video or ["IMG_9470", "IMG_0170", "1K79VO8VT_6FAK6C"]      # mặc định: 3 video dùng đo tốc độ
 tenModelCache = Path(args.model).stem.replace("_fp16", "")  # .pt và .engine cùng model dùng chung tên thư mục
 thuMucCache = thuMucDuAn / "data" / "tracking" / "det" / tenModelCache
 thuMucKetQua = thuMucDuAn / "data" / "tracking" / "thu_tracker"
@@ -183,7 +187,13 @@ def thuMoiCach():
         if not fileCache.exists():
             sys.exit("Chưa có " + str(fileCache) + " -> chạy với --cache trước")
         cache = np.load(fileCache)
-        vung = docVungDuong(thuMucDuAn / "data" / "toc_do" / "he_so" / (tenVideo + ".json"))
+        vung = None                     # giống app: vẽ tay (src/ve_vung_duong.py) trước, rồi hệ số notebook 05
+        for thuMuc in ["vung_duong", "he_so"]:
+            fileVung = thuMucDuAn / "data" / "toc_do" / thuMuc / (tenVideo + ".json")
+            if vung is None and fileVung.exists():
+                vung = docVungDuong(fileVung)
+        if vung is None:
+            print(tenVideo, ": CHƯA CÓ vùng mặt đường -> chấm cả khung (ngoai_duong_phut = 0)")
         soFrame, fps = len(cache["bat_dau"]) - 1, float(cache["fps"])
         for tenCach in dsCachThu:
             if args.chi and tenCach not in args.chi:
@@ -205,11 +215,12 @@ def thuMoiCach():
     tong["dat"] = tong["xe_that_frame"] >= 0.97 * tong["xe_that_frame"].max()
     tong = tong.sort_values(["dat", "track_ma_phut"], ascending=[False, True])
     thuMucKetQua.mkdir(parents=True, exist_ok=True)
-    hauTo = tenModelCache + ("_buoc" + str(args.buoc) if args.buoc > 1 else "")
+    hauTo = tenModelCache + ("_buoc" + str(args.buoc) if args.buoc > 1 else "") \
+        + ("_" + "_".join(v[:12] for v in args.video) if args.video else "")     # không ghi đè bảng 3 video
     bang.to_csv(thuMucKetQua / ("theo_video_" + hauTo + ".csv"), index=False)
     tong.to_csv(thuMucKetQua / ("tong_" + hauTo + ".csv"), index=False)
     print()
-    print("Gộp 3 video đo tốc độ (model", tenModelCache + ", bước", str(args.buoc) + "):")
+    print("Gộp", len(dsVideo), "video (model", tenModelCache + ", bước", str(args.buoc) + "):")
     print(tong.round(3).to_markdown(index=False))
     if tong["dat"].any():
         print("\n-> chọn:", tong.iloc[0]["cach"], dsCachThu[tong.iloc[0]["cach"]])

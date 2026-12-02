@@ -79,6 +79,26 @@ Chỉ số: **xe thật** = track ≥ 50% thời gian trong vùng mặt đườn
 - Ô tô trung vị `IMG_0170` 31.2 → 35.2 km/h: bản cũ có ô tô đỗ ghi 0–5 km/h kéo trung vị xuống.
 - Còn lại trên `IMG_9470`: 18 bản ghi < 5 km/h trong vùng mặt đường (xe dừng ở nút giao, xe đỗ sát lề) + box người đi bộ bị nhận là xe máy → notebook 06.
 
+## Kiểm tra trên video chưa dùng để chỉnh ngưỡng (2026-12-02)
+
+Video `1794669881572_..._8590852279057819076.mp4` (data/test): **ban đêm**, 848×480, 118 s, 2 lòng đường + nút giao phía xa, cây che góc trái. Camera này **có trong tập train** (2 video đêm cùng mã camera `8590852`, ~470 ảnh) nhưng clip này chưa dùng để chọn ngưỡng. Vùng mặt đường vẽ tay (`data/toc_do/vung_duong/<video>.json`, cả 2 lòng đường: 75% box conf ≥ 0.35 nằm trong).
+
+| Chỉ số (`thu_tracker.py --video ...`) | 3 video ngày, `hien_tai` → `moi45_c35` | Video đêm, `hien_tai` → `moi45_c35` |
+|---|---|---|
+| Track ma / phút | 232 → 93 (**−60%**) | 92.9 → 77.2 (**−17%**) |
+| Xe thật (box / frame) | 39.1 → 37.5 (−4%) | 6.69 → 6.36 (−5%) |
+| ID mới giữa khung / phút | 41 → 32 | 54 → 51 |
+| Mất giữa khung / phút | 41 → 20 | 42 → 41 |
+| Track dài TB (s) | 3.6 → 4.7 | 1.9 → 1.9 |
+| Không đủ mẫu (`evaluate.py`) | 19 / 527 và 12 / 206 xe | **41 / 182 xe** |
+
+Xem tận mắt video có nhãn (`references/speed-monitor/logs/2026-12-02/speed_21-16-49.mp4`):
+- **Sót xe máy bật đèn pha** đi về phía camera (lòng đường trái): đèn chói thành đốm trắng, không có box; vài đốm đèn bị nhận là `car`.
+- **Box lồng / chồng** trên hàng ô tô đứng chờ đèn đỏ (lòng đường phải); xe đứng chờ ghi 0–7 km/h là đúng (xe dừng thật).
+- Track ngắn (TB 1.9 s) → ID đổi liên tục, 18% xe không đủ mẫu để tính tốc độ (ban ngày 3.5–6%).
+
+**Kết luận:** các lớp lọc GĐ 5 chỉnh trên video ngày **không khái quát tốt sang đêm** (track ma chỉ −17%); lỗi chính ban đêm nằm ở **detector** (sót xe đèn pha, box nhấp nháy), không ở tracker. Model `nguoi_di_bo` trên video đêm còn kém hơn (`moi45_c35`: track ma 87.8, ID mới 59 / phút). Muốn chạy đêm: sửa nhãn ảnh đêm (nhãn nháp yolo26x_sahi nhiều khả năng cũng sót xe đèn pha) rồi train lại; thêm ảnh đêm vào 30 ảnh chuẩn để đo được.
+
 ## Model notebook 06 (`yolo26s_1280_nguoi_di_bo`, 2026-12-02)
 
 Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện thay: track ma / phút giảm ≥ 30% **và** recall / recall xe nhỏ không giảm quá 0.01.
@@ -125,7 +145,11 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 - [x] Sửa BƯỚC 2 notebook 06: không bỏ nhãn xe, person chỉ cho người đi bộ / đứng – 2026-12-02
 - [x] Chạy notebook 06 trên Colab → `model/yolo26s_1280_nguoi_di_bo.pt` (40 epoch, 85 phút) – 2026-12-02
 - [x] Local: xuất engine, `thu_tracker.py`, `evaluate.py` → track ma chỉ −2% ở cấu hình đang dùng → **không thay model** – 2026-12-02
-- [ ] Mở app giao diện xem 3 video bằng mắt (FPS trên app, box bám xe)
+- [x] Kiểm tra trên video chưa dùng để chỉnh (đêm): track ma chỉ −17%, 18% xe không đủ mẫu, sót xe đèn pha – 2026-12-02
+- [x] Xuất video có nhãn 4 video (`references/speed-monitor/logs/2026-12-02/speed_21-*.mp4`) – 2026-12-02
+- [ ] User xem 4 video có nhãn bằng mắt, ghi lỗi còn thấy
+- [x] Chốt phạm vi chỉ ban ngày (không làm nhãn ảnh đêm) – 2026-12-02
+- [x] Viết giao diện cho người làm thuật toán tốc độ: [06_giao_dien_tracking.md](06_giao_dien_tracking.md), chạy thử ví dụ OK – 2026-12-02
 - [ ] Camera thật: nguồn đọc luồng riêng lấy frame mới nhất + tracker hiểu thời gian khi bỏ frame (`--buoc 2/3` của `thu_tracker.py` để đo)
 - [ ] Đạt mốc **M5**
 
@@ -144,5 +168,6 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 | 2026-12-02 | `new_track_thresh` 0.45, xác nhận 3 frame, conf TB ≥ 0.35, vùng mặt đường trước tracker | Track ma −60%, xe chạy được đo −0.2 / −0.5%, tốc độ trung vị không đổi; 0.55 bắt đầu mất xe chạy |
 | 2026-12-02 | Không tìm cách sửa "box trễ" thêm cho video | Đo được box Kalman chỉ lệch 0.9% chiều cao xe khi đọc đủ frame |
 | 2026-12-02 | Thêm lớp person thay vì CVAT ảnh âm | Người đi bộ là loại box ma trong đường khó lọc nhất; nhãn person lấy tự động từ yolo26x, không tốn công gán tay |
+| 2026-12-02 | Phạm vi: chỉ video ban ngày; giao detection + tracking cho người làm thuật toán tốc độ ([06_giao_dien_tracking.md](06_giao_dien_tracking.md)) | User chốt sau khi thấy video đêm yếu (lỗi ở detector, phải sửa nhãn ảnh đêm mới cải thiện được) |
 | 2026-12-02 | Không thay model bằng `yolo26s_1280_nguoi_di_bo` | Ở cấu hình app đang dùng track ma chỉ −2% (cần −30%), đo tốc độ mất 8 xe chạy + thêm 8 xe không đủ mẫu; lợi chỉ rõ khi không có vùng mặt đường (−39%) |
 | 2026-12-02 | Person = chỉ người đi bộ / đứng (ngoài box xe, cao/rộng ≥ 2.2, dưới chân không có xe 2 bánh); không bỏ nhãn xe nào | yolo26x hay sót xe máy chụp thẳng mặt → luật "thấy người, không thấy xe" xoá nhầm xe thật; người lái mang nhãn person chỉ trùng lên xe máy, không giúp tách người đi bộ |
