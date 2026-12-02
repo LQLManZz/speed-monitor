@@ -1,0 +1,108 @@
+# Giai đoạn 5 – Tối ưu thời gian thực & demo
+
+**Trạng thái:** 🟨 đang làm: app chạy video **đủ 30 FPS** trên laptop GTX 1650, box ma giảm mạnh; **chờ chạy notebook 06 (train lại có lớp person) trên Colab** · **Phụ thuộc:** GĐ 3 ✅, GĐ 4 🟨
+**Code:** [`src/tracking_xe.py`](../src/tracking_xe.py), [`src/chay_speed_monitor.py`](../src/chay_speed_monitor.py), [`src/do_toc_do.py`](../src/do_toc_do.py), [`src/thu_tracker.py`](../src/thu_tracker.py), [`src/ve_vung_duong.py`](../src/ve_vung_duong.py) · **Notebook:** [`notebook-colab/06_train_lai_person.ipynb`](../notebook-colab/06_train_lai_person.ipynb)
+Cập nhật lần cuối: 2026-12-02
+
+## Mục tiêu (chốt khi bắt đầu)
+- Ưu tiên **chạy mượt và đúng trên video file** (camera thật để sau): phát đúng tốc độ gốc (≥ FPS video, video test 30 fps) trên máy local
+- Bớt **box ma** (vật trên vỉa hè, người đi bộ), **ID nhảy**, **box trễ / lệch khỏi xe** mà không làm mất xe đang chạy cần đo tốc độ
+
+## Nguyên nhân (đo, 2026-12-02)
+
+| Triệu chứng | Nguyên nhân đo được |
+|---|---|
+| Video giật / chậm | App dùng PyTorch FP32 @1280: **16.6 FPS** trên GTX 1650 (detect 49 ms) → video 30 fps phát bằng 55% tốc độ thật |
+| Box ma | App không có vùng mặt đường (notebook 05 có), track hiện ngay từ frame thứ 2, tạo track từ box conf 0.25 → xe đỗ / người trên vỉa hè thành track, ghi 0 km/h |
+| Box trễ | **Không phải do Kalman** khi đọc đủ frame: box Kalman lệch box detect trung bình 0.9% chiều cao xe, chỉ 0.2% box lệch > 10%. Trễ chỉ xảy ra khi bỏ frame (camera thật, máy chậm) → để phần camera |
+| ID nhảy | Box ma / box conf thấp chen vào ghép cặp; mất ID khi xe bị che (app không có ghép track) |
+
+## Đã làm
+
+| Việc | Kết quả |
+|---|---|
+| Môi trường local `.venv` (Python 3.12, torch 2.14.1+cu126, ultralytics 8.4.224, TensorRT 11.5) | Lưu ý: cài ultralytics kéo torch về bản CPU, phải cài lại torch cu126 sau; `onnxruntime-gpu` phải cài lại `--force-reinstall --no-deps` |
+| TensorRT FP16, ảnh **chữ nhật 736×1280** (`src/do_toc_do.py --xuat-engine yolo26s_1280.pt --kich-thuoc-anh 736x1280`) | Engine vuông 1280×1280 chỉ 38 ms (phí ~42% vào phần đệm đen) và chỉ 90.6% box khớp `.pt`. Bản chữ nhật: **26.8 ms**, **99.5%** box khớp (IoU ≥ 0.9, chênh conf trung vị 0.001) |
+| Đọc + giải mã + **detect trước** ở luồng phụ (`VideoStreamBaoNguon`), luồng chính track / tính tốc độ / vẽ | Vòng lặp app 25.6 → 27.5 (chỉ đọc trước) → **35.4 FPS**. Kết quả giống hệt bản tuần tự (206 xe, cùng ID, cùng tốc độ) |
+| Vùng mặt đường trong app: tự nạp `data/toc_do/he_so/<video>.json` (notebook 05) hoặc `data/toc_do/vung_duong/<video>.json` (`src/ve_vung_duong.py`), lọc **trước** tracker, nới 3% | Box trên vỉa hè không thành track |
+| Xác nhận track: ≥ 3 frame **và** conf TB ≥ 0.35 mới hiện; tạo track mới từ conf ≥ 0.45 (cũ 0.25) | Xem bảng dò ngưỡng |
+| Hiện box detect thật thay box Kalman | Không đổi kết quả khi đọc đủ frame (xem trên), giữ vì không tốn gì và đúng khi bỏ frame |
+| `src/thu_tracker.py`: cache box detect (`data/tracking/det/yolo26s_736x1280/*.npz`), dò 18 cách lọc chỉ bằng CPU | Bảng dưới |
+| Notebook 06: thêm lớp **person** (nhãn nháp yolo26x COCO), bỏ nhãn xe 2 bánh trùng người đi bộ, train tiếp từ `yolo26s_1280.pt` | Chạy thử BƯỚC 2 local trên 20 ảnh: +258 box person (chủ yếu người lái, như COCO), bỏ 1 nhãn (đúng là người đứng). **Chưa train** |
+
+## Tốc độ (GTX 1650 4 GB, video `IMG_0170` 1920×1080, 200 frame)
+
+| Model | Cỡ ảnh | Đọc (ms) | Detect (ms) | Tracker (ms) | FPS detect + track + đọc |
+|---|---|---|---|---|---|
+| yolo26s_1280.pt (PyTorch FP32, trước) | 1280 (736×1280) | 5.1 | 48.9 | 5.8 | 16.6 |
+| yolo26s_1280.pt | 960 | 5.1 | 28.6 | 5.1 | 25.6 |
+| TRT FP16 vuông | 1280×1280 | 4.8 | 38.0 | 5.2 | 20.7 |
+| **TRT FP16** | **736×1280** | 4.6 | **26.8** | 5.8 | 26.6 |
+| TRT FP16 | 544×960 | 4.6 | 15.6 | 4.8 | 39.5 |
+
+Vòng lặp app (đọc → detect → track → tốc độ → vẽ, không tính giao diện Tk), engine 736×1280: **35.4 FPS** với đọc + detect ở luồng phụ. Lưu ý: PyTorch FP16 (`half=True`) trên GTX 1650 **chậm hơn** FP32 (152 ms) → chỉ dùng FP16 qua TensorRT.
+
+## Dò ngưỡng lọc box ma (`src/thu_tracker.py`, 3 video đo tốc độ, 6.2 phút)
+
+Chỉ số: **xe thật** = track ≥ 50% thời gian trong vùng mặt đường và đi được ≥ 1 lần chiều cao box; **track ma** = mọi track được hiện mà không phải xe thật. Không dùng conf để định nghĩa box ma (lần chạy đầu dùng conf → cách lọc theo conf tự thắng, đã bỏ).
+
+| Cách | Xe thật (box / frame) | Track ma / phút | Ngoài đường / phút | Trong đường không đi / phút | ID mới giữa khung / phút | Mất giữa khung / phút | Track TB (s) |
+|---|---|---|---|---|---|---|---|
+| hien_tai (app trước GĐ 5) | 39.11 | 232.1 | 90.5 | 141.6 | 40.8 | 40.8 | 3.57 |
+| box_that_xn3 (xác nhận 3 frame, conf TB 0.3) | 38.27 | 190.6 | 75.6 | 115.1 | 43.7 | 33.8 | 3.89 |
+| + vùng đường (moi25_c30) | 38.27 | 162.0 | 46.9 | 115.1 | 33.5 | 26.1 | 3.96 |
+| moi35_c30 | 38.13 | 129.4 | 38.9 | 90.5 | 33.5 | 23.3 | 4.35 |
+| **moi45_c35 (chọn)** | 37.50 | **93.1** | 27.7 | 65.4 | 32.2 | 19.8 | 4.74 |
+| moi55_c30 | 36.90 | 63.8 | 21.4 | 42.4 | 35.7 | 18.2 | 5.01 |
+
+`moiXX` = `new_track_thresh` 0.XX, `cYY` = conf TB để hiện 0.YY; mọi cách `moi..` có xác nhận 3 frame + vùng đường. `track_high_thresh` 0.35 không khác 0.25. Xác nhận 5 frame làm "ID mới giữa khung" tăng giả (65 / phút, track hiện muộn nên điểm đầu đã vào giữa khung). "Xe thật" giảm 4% ở `moi45`: chưa xem là xe nào (đoán là xe nhỏ ở xa, conf < 0.45), nhưng số xe được đo tốc độ gần như không đổi (bảng dưới).
+
+**Kiểm tra bằng đo tốc độ thật** (`evaluate.py` của speed-monitor qua app, cùng bộ hệ số notebook 05):
+
+| Video | Cách | Bản ghi | < 5 km/h (box ma, vật đứng yên) | Xe chạy được đo | Không đủ mẫu | Trung vị xe máy / ô tô |
+|---|---|---|---|---|---|---|
+| IMG_9470 | cũ (PyTorch, không vùng) | 569 | 41 | 528 | 46 | 37.1 / 34.3 |
+| | moi25_c30 | 551 | 22 | 529 | 25 | 36.9 / 34.2 |
+| | moi35_c30 | 549 | 21 | 528 | 20 | 37.0 / 34.2 |
+| | **moi45_c35** | 545 | **18** | **527** | **19** | 37.0 / 34.2 |
+| | moi55_c30 | 539 | 15 | 524 | 13 | 37.0 / 34.2 |
+| IMG_0170 | cũ | 234 | 27 | 207 | 44 | 42.4 / 31.2 |
+| | moi25_c30 | 208 | 1 | 207 | 18 | 42.3 / 35.2 |
+| | **moi45_c35** | 206 | **0** | **206** | **12** | 42.3 / 35.2 |
+| | moi55_c30 | 207 | 1 | 206 | 9 | 42.3 / 35.3 |
+
+**Nhận xét:**
+- Xe đang chạy được đo gần như không đổi ở mọi mức (528 → 527), tốc độ trung vị không đổi → các lớp lọc chỉ bỏ rác.
+- Bản ghi rác < 5 km/h giảm 41 → 18 và 27 → 0; xe "không đủ mẫu" (track đứt / ngắn) giảm 46 → 19 và 44 → 12.
+- `moi55` bớt thêm box ma nhưng bắt đầu mất xe chạy (−4 trên `IMG_9470`) → chọn `moi45_c35`.
+- Ô tô trung vị `IMG_0170` 31.2 → 35.2 km/h: bản cũ có ô tô đỗ ghi 0–5 km/h kéo trung vị xuống.
+- Còn lại trên `IMG_9470`: 18 bản ghi < 5 km/h trong vùng mặt đường (xe dừng ở nút giao, xe đỗ sát lề) + box người đi bộ bị nhận là xe máy → notebook 06.
+
+## Checklist
+- [x] Đo nền FPS app local (16.6 FPS) – 2026-12-02
+- [x] TensorRT FP16 736×1280 + kiểm tra giống `.pt` (99.5%) – 2026-12-02
+- [x] Đọc + detect trước ở luồng phụ: 35.4 FPS, kết quả giống hệt – 2026-12-02
+- [x] Vùng mặt đường, xác nhận track, box detect thật trong app – 2026-12-02
+- [x] Dò ngưỡng + kiểm tra bằng đo tốc độ → `tracker_chon.yaml` (bản cũ: `tracker_chon_truoc_gd5.yaml`) – 2026-12-02
+- [x] Viết notebook 06 + chạy thử BƯỚC 2 local – 2026-12-02
+- [ ] Chạy notebook 06 trên Colab (~2 giờ T4) → `model/yolo26s_1280_person.pt`
+- [ ] Local: xuất engine model mới, `thu_tracker.py --cache --model ...`, so track ma / phút. Thay model nếu track ma giảm ≥ 30% và recall / recall xe nhỏ không giảm quá 0.01
+- [ ] Mở app giao diện xem 3 video bằng mắt (FPS trên app, box bám xe)
+- [ ] Camera thật: nguồn đọc luồng riêng lấy frame mới nhất + tracker hiểu thời gian khi bỏ frame (`--buoc 2/3` của `thu_tracker.py` để đo)
+- [ ] Đạt mốc **M5**
+
+## Cách chạy trên máy mới
+1. `py -3.12 -m venv .venv` → `pip install ultralytics lap tabulate customtkinter` → cài lại `torch==2.14.1 torchvision --index-url https://download.pytorch.org/whl/cu126 --force-reinstall --no-deps` → `pip install tensorrt-cu12` (xuất engine tự cài thêm `nvidia-modelopt`, `onnxruntime-gpu`).
+2. `.venv/Scripts/python src/do_toc_do.py --xuat-engine yolo26s_1280.pt --kich-thuoc-anh 736x1280` (~6 phút). Engine chỉ chạy trên đúng GPU + bản TensorRT đã xuất, không commit.
+3. `.venv/Scripts/python src/chay_speed_monitor.py` (giao diện) hoặc thêm `--source <video> --true-speed <km/h> --preset <tên>`. Video mới chưa có vùng mặt đường: `src/ve_vung_duong.py <video>`.
+
+## Quyết định
+
+| Ngày | Quyết định | Lý do |
+|---|---|---|
+| 2026-12-02 | Ưu tiên video file, camera thật để sau | User chốt |
+| 2026-12-02 | TensorRT FP16 ảnh 736×1280, giữ YOLO26s | Ảnh vuông phí 42% GPU vào phần đệm và lệch kết quả `.pt`; 736×1280 nhanh 1.8 lần FP32, giống `.pt` 99.5% |
+| 2026-12-02 | Detect ở luồng đọc trước (chỉ video file) | GPU detect frame sau trong lúc CPU xử lý frame trước → 35 FPS ≥ 30 fps video, không phải hạ xuống 960 |
+| 2026-12-02 | `new_track_thresh` 0.45, xác nhận 3 frame, conf TB ≥ 0.35, vùng mặt đường trước tracker | Track ma −60%, xe chạy được đo −0.2 / −0.5%, tốc độ trung vị không đổi; 0.55 bắt đầu mất xe chạy |
+| 2026-12-02 | Không tìm cách sửa "box trễ" thêm cho video | Đo được box Kalman chỉ lệch 0.9% chiều cao xe khi đọc đủ frame |
+| 2026-12-02 | Thêm lớp person thay vì CVAT ảnh âm | Người đi bộ là loại box ma trong đường khó lọc nhất; nhãn person lấy tự động từ yolo26x, không tốn công gán tay |

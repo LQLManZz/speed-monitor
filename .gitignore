@@ -10,3 +10,6 @@
 
 # Repo tham khảo của bên thứ ba, chỉ đọc cục bộ, không commit
 references/
+
+# Môi trường Python local
+.venv/

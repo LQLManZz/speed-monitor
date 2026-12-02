@@ -1,17 +1,58 @@
 # =====================================================================
-# TRACKING XE DÙNG CHUNG: detector YOLO26 + lọc box lồng nhau + tracker theo data/tracking/tracker_chon.yaml
-# Dùng cho app speed-monitor chạy thời gian thực (xem src/chay_speed_monitor.py).
+# TRACKING XE DÙNG CHUNG: detector YOLO26 + lọc box + tracker theo data/tracking/tracker_chon.yaml
+# Dùng cho app speed-monitor chạy thời gian thực (xem src/chay_speed_monitor.py) và script đo src/thu_tracker.py.
+#
+# Mỗi frame:
+#   1. phatHien(frame) : detect conf 0.1 -> bỏ lớp person (nếu model có) -> bỏ box ngoài vùng mặt đường -> locBoxLongNhau
+#   2. theoDoi(det)    : tracker.update -> lấy box detect thật của frame này (không lấy box Kalman)
+#                        -> chỉ trả track đã xác nhận (đủ số lần khớp + conf trung bình đủ cao)
 #
 # Lưu ý:
-#  - làm giống hệt BƯỚC 2 notebook 04: detect conf 0.1 @1280 -> locBoxLongNhau -> tracker.update
+#  - bước 1-2 giống BƯỚC 2 notebook 04, thêm 3 thứ mới (GĐ 5, 2026-12-02):
+#      box detect thật : box Kalman đi chậm sau xe khi xe tăng / giảm tốc -> box "trễ / lệch khỏi xe"
+#      xác nhận track  : box ma hay chỉ sống vài frame với conf thấp -> không hiện / không đo tốc độ
+#      vùng mặt đường  : giống notebook 05, nhưng lọc TRƯỚC tracker (box ma trên vỉa hè không thành track)
 #  - KHÔNG có ghepTrack (BƯỚC 2b notebook 04): phải đợi 2 s sau khi track mất mới biết có nối hay không
-#    -> chạy thời gian thực thì bỏ; notebook 05 đọc tracks CSV đã ghép nên vẫn có
-#  - tham số lọc box (nguong_chua, tl_lech_day, nguong_iou_trung) đọc từ tracker_chon.yaml
+#  - tham số đọc từ tracker_chon.yaml; thiếu khoá nào thì dùng mặc định trong macDinhThem
+#  - model .engine (TensorRT) dùng y như .pt, nhưng imgsz cố định lúc xuất -> tên engine ghi cỡ ảnh
+#    (vd yolo26s_736x1280_fp16.engine = cao 736 x rộng 1280), BoTrackXe tự đọc cỡ ảnh từ tên, bỏ qua kichThuocAnh.
+#    Xuất engine ảnh chữ nhật 16:9 thay vì vuông 1280x1280: bớt ~42% phần đệm đen, kết quả giống .pt hơn
+#    (.pt cũng tự cắt phần đệm thành 736x1280 khi gặp ảnh 1080p)
 # =====================================================================
 from pathlib import Path
 
 import numpy as np
 import yaml
+
+# tham số thêm (ngoài ultralytics) -> giá trị khi tracker_chon.yaml chưa có
+macDinhThem = {
+    "loc_box_long_nhau": False,
+    "nguong_chua": 0.85,
+    "tl_lech_day": 0.25,
+    "nguong_iou_trung": 0.7,
+    "box_detect_that": True,        # True = trả box detect của frame này thay box Kalman
+    "so_lan_xac_nhan": 3,           # track phải khớp >= 3 frame mới hiện (1 = hiện ngay như ultralytics)
+    "conf_tb_hien": 0.3,            # và conf trung bình >= 0.3
+    "nong_vung_duong": 0.03,        # nới vùng mặt đường ra 3% chiều rộng ảnh (xe sát mép không bị cắt)
+}
+
+
+def docKichThuoc(chuoi):
+    # "1280" -> 1280 ; "736x1280" -> [736, 1280] (cao x rộng, cách ultralytics nhận imgsz chữ nhật)
+    chuoi = str(chuoi).lower()
+    if "x" in chuoi:
+        cao, rong = chuoi.split("x")
+        return [int(cao), int(rong)]
+    return int(chuoi)
+
+
+def kichThuocTuTen(fileModel, macDinh):
+    # engine có "_<cao>x<rộng>_" trong tên -> dùng đúng cỡ đó, không thì dùng macDinh
+    import re
+    timThay = re.search(r"_(\d+)x(\d+)_", Path(str(fileModel)).name)
+    if timThay:
+        return [int(timThay.group(1)), int(timThay.group(2))]
+    return macDinh
 
 
 def docTrackerChon(fileYaml):
@@ -19,7 +60,20 @@ def docTrackerChon(fileYaml):
     caiDat = yaml.safe_load(Path(fileYaml).read_text(encoding="utf-8"))
     if not caiDat or "tracker_type" not in caiDat:
         raise ValueError("File " + str(fileYaml) + " không có tracker_type -> chạy lại BƯỚC 6 notebook 04")
+    for khoa, giaTri in macDinhThem.items():
+        caiDat.setdefault(khoa, giaTri)
     return caiDat
+
+
+def docVungDuong(fileJson):
+    # đọc đa giác mặt đường (% chiều rộng, % chiều cao) từ:
+    #   data/toc_do/he_so/<video>.json (notebook 05, khoá meta.vung_duong_pct) hoặc file chỉ có khoá vung_duong_pct
+    import json
+    duLieu = json.loads(Path(fileJson).read_text(encoding="utf-8"))
+    vung = duLieu.get("vung_duong_pct") or duLieu.get("meta", {}).get("vung_duong_pct")
+    if not vung or len(vung) < 3:
+        return None
+    return [(float(x), float(y)) for x, y in vung]
 
 
 def timBoxThua(xyxy, conf, lop, nguongChua=0.85, tlLechDay=0.25, nguongIouTrung=0.7):
@@ -55,20 +109,30 @@ def timBoxThua(xyxy, conf, lop, nguongChua=0.85, tlLechDay=0.25, nguongIouTrung=
 
 class BoTrackXe:
     # detect + lọc + track từng frame. capNhat(frame) -> list (x1, y1, x2, y2, id, conf, tên lớp)
-    def __init__(self, fileModel, fileTrackerChon, thietBi=None, kichThuocAnh=1280, nguongConf=0.1):
-        import torch
-        from ultralytics import YOLO          # nạp muộn: import file này không cần ultralytics
-
-        if not Path(fileModel).exists():
-            raise FileNotFoundError("Không thấy model " + str(fileModel) + " (notebook 03 lưu ở model/ trên Drive)")
-        self.thietBi = thietBi or ("cuda:0" if torch.cuda.is_available() else "cpu")
-        self.model = YOLO(str(fileModel))
-        self.tenLop = {int(k): str(v) for k, v in self.model.names.items()}
+    def __init__(self, fileModel, fileTrackerChon, thietBi=None, kichThuocAnh=1280, nguongConf=0.1,
+                 vungDuong=None, thayCaiDat=None, napModel=True):
+        # vungDuong : list (x %, y %) hoặc None = cả khung hình
+        # thayCaiDat: dict ghi đè tracker_chon.yaml (src/thu_tracker.py dùng để dò tham số)
+        # napModel  : False = không nạp detector (thu_tracker.py chỉ cho tracker chạy trên box đã cache)
         self.caiDat = docTrackerChon(fileTrackerChon)
-        self.caiDat["device"] = self.thietBi
-        self.kichThuocAnh = kichThuocAnh
+        self.caiDat.update(thayCaiDat or {})
+        self.kichThuocAnh = kichThuocTuTen(fileModel, docKichThuoc(kichThuocAnh))
         self.nguongConf = nguongConf
-        self.coLoc = bool(self.caiDat.get("loc_box_long_nhau", False))
+        self.coLoc = bool(self.caiDat["loc_box_long_nhau"])
+        self.model = None
+        self.tenLop = {}
+        self.thietBi = thietBi or "cpu"
+        if napModel:
+            import torch
+            from ultralytics import YOLO          # nạp muộn: import file này không cần ultralytics
+
+            if not Path(fileModel).exists():
+                raise FileNotFoundError("Không thấy model " + str(fileModel) + " (notebook 03 lưu ở model/ trên Drive)")
+            self.thietBi = thietBi or ("cuda:0" if torch.cuda.is_available() else "cpu")
+            self.model = YOLO(str(fileModel), task="detect")
+            self.tenLop = {int(k): str(v) for k, v in self.model.names.items()}
+        self.caiDat["device"] = self.thietBi
+        self.datVungDuong(vungDuong)
         self.reset()
 
     def reset(self):
@@ -76,6 +140,38 @@ class BoTrackXe:
         from ultralytics.trackers.track import TRACKER_MAP
         from ultralytics.utils import IterableSimpleNamespace
         self.tracker = TRACKER_MAP[self.caiDat["tracker_type"]](args=IterableSimpleNamespace(**self.caiDat))
+        self.thongKeId = {}          # id -> [số lần khớp, tổng conf, frame cuối thấy]
+        self.soFrame = 0
+        self.doTre = [0.0, 0, 0]     # [tổng độ lệch box Kalman - box detect, số box, số box lệch > 10% chiều cao]
+
+    def datVungDuong(self, vungDuong):
+        # đổi vùng mặt đường (None = cả khung). Mặt nạ tạo lại ở frame sau theo đúng kích thước ảnh
+        self.vungDuong = vungDuong
+        self.matNaDuong = None
+
+    def taoMatNa(self, cao, rong):
+        # mặt nạ 0/1 cỡ ảnh: 1 = trong vùng mặt đường đã nới rộng
+        import cv2
+        diem = (np.array(self.vungDuong) / 100.0 * [rong, cao]).astype(np.int32)
+        matNa = np.zeros((cao, rong), dtype=np.uint8)
+        cv2.fillPoly(matNa, [diem], 1)
+        doNong = int(self.caiDat["nong_vung_duong"] * rong)
+        if doNong > 0:
+            matNa = cv2.dilate(matNa, np.ones((2 * doNong + 1, 2 * doNong + 1), np.uint8))
+        return matNa
+
+    def locVungDuong(self, det):
+        # bỏ box có điểm đáy giữa (chỗ bánh xe chạm đường) nằm ngoài vùng mặt đường
+        from ultralytics.engine.results import Boxes
+        if self.vungDuong is None or len(det) == 0:
+            return det
+        cao, rong = det.orig_shape[:2]
+        if self.matNaDuong is None or self.matNaDuong.shape != (cao, rong):
+            self.matNaDuong = self.taoMatNa(cao, rong)
+        xDay = np.clip(((det.xyxy[:, 0] + det.xyxy[:, 2]) / 2).astype(int), 0, rong - 1)
+        yDay = np.clip(det.xyxy[:, 3].astype(int), 0, cao - 1)
+        trong = self.matNaDuong[yDay, xDay] > 0
+        return Boxes(det.data[trong], det.orig_shape)
 
     def locBoxLongNhau(self, det):
         # det: Boxes numpy (x1, y1, x2, y2, conf, lớp) -> Boxes đã bỏ box thừa
@@ -83,18 +179,66 @@ class BoTrackXe:
         if len(det) < 2:
             return det
         bo, confMoi = timBoxThua(det.xyxy, det.conf, det.cls,
-                                 self.caiDat.get("nguong_chua", 0.85), self.caiDat.get("tl_lech_day", 0.25),
-                                 self.caiDat.get("nguong_iou_trung", 0.7))
+                                 self.caiDat["nguong_chua"], self.caiDat["tl_lech_day"],
+                                 self.caiDat["nguong_iou_trung"])
         duLieu = det.data.copy()
         duLieu[:, 4] = confMoi
         return Boxes(duLieu[~bo], det.orig_shape)
 
-    def capNhat(self, frame):
+    def detectTho(self, frame):
+        # chỉ chạy model -> Boxes numpy (chưa lọc). thu_tracker.py cache kết quả bước này
         ketQua = self.model.predict(frame, imgsz=self.kichThuocAnh, conf=self.nguongConf,
                                     device=self.thietBi, verbose=False)[0]
-        det = ketQua.boxes.cpu().numpy()
+        return ketQua.boxes.cpu().numpy()
+
+    def locDet(self, det):
+        # các bước lọc trước tracker: bỏ lớp person -> vùng mặt đường -> box lồng nhau
+        from ultralytics.engine.results import Boxes
+        lopPerson = [k for k, v in self.tenLop.items() if v == "person"]
+        if lopPerson and len(det):
+            det = Boxes(det.data[~np.isin(det.cls, lopPerson)], det.orig_shape)
+        det = self.locVungDuong(det)
         if self.coLoc:
             det = self.locBoxLongNhau(det)
+        return det
+
+    def phatHien(self, frame):
+        return self.locDet(self.detectTho(frame))
+
+    def theoDoi(self, det, frame=None):
+        # tracker.update + lấy box detect thật + chỉ giữ track đã xác nhận
+        # -> list (x1, y1, x2, y2, id, conf, chỉ số lớp)
+        # Lưu ý: frame chỉ dùng cho GMC / ReID (đang tắt) -> thu_tracker.py truyền None được
+        self.soFrame += 1
         dsTrack = self.tracker.update(det, frame)      # [x1, y1, x2, y2, id, conf, lớp, chỉ số box]
-        return [(float(x1), float(y1), float(x2), float(y2), int(idTrack), float(diem), self.tenLop[int(lop)])
-                for x1, y1, x2, y2, idTrack, diem, lop, _ in dsTrack]
+        ketQua = []
+        for x1, y1, x2, y2, idTrack, diem, lop, chiSo in dsTrack:
+            idTrack = int(idTrack)
+            tk = self.thongKeId.setdefault(idTrack, [0, 0.0, 0])
+            tk[0] += 1
+            tk[1] += float(diem)
+            tk[2] = self.soFrame
+            if tk[0] < self.caiDat["so_lan_xac_nhan"] or tk[1] / tk[0] < self.caiDat["conf_tb_hien"]:
+                continue
+            if 0 <= int(chiSo) < len(det):
+                dx1, dy1, dx2, dy2 = det.xyxy[int(chiSo)]
+                # độ trễ box = điểm đáy giữa box Kalman lệch điểm đáy giữa box detect bao nhiêu chiều cao box
+                lech = np.hypot((x1 + x2 - dx1 - dx2) / 2, y2 - dy2) / max(dy2 - dy1, 1.0)
+                self.doTre[0] += lech
+                self.doTre[1] += 1
+                self.doTre[2] += lech > 0.1
+                if self.caiDat["box_detect_that"]:
+                    x1, y1, x2, y2 = dx1, dy1, dx2, dy2
+            ketQua.append((float(x1), float(y1), float(x2), float(y2), idTrack, float(diem), int(lop)))
+        if self.soFrame % 300 == 0:
+            # xoá thống kê của ID đã mất quá lâu (gấp đôi track_buffer) cho khỏi phình bộ nhớ
+            hetHan = self.soFrame - 2 * int(self.caiDat.get("track_buffer", 30))
+            self.thongKeId = {k: v for k, v in self.thongKeId.items() if v[2] >= hetHan}
+        return ketQua
+
+    def capNhat(self, frame, detTho=None):
+        # dùng cho app: detect + lọc + track 1 frame -> list (x1, y1, x2, y2, id, conf, tên lớp)
+        # detTho: box detect đã tính sẵn ở luồng khác (src/chay_speed_monitor.py đọc trước) ; None = detect ở đây
+        det = self.locDet(detTho if detTho is not None else self.detectTho(frame))
+        return [(x1, y1, x2, y2, idTrack, diem, self.tenLop[lop])
+                for x1, y1, x2, y2, idTrack, diem, lop in self.theoDoi(det, frame)]

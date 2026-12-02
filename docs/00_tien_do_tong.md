@@ -4,7 +4,7 @@
 **Pipeline:** Object Detection → Multi-Object Tracking → hiệu chỉnh pixel→mét (homography) → tính tốc độ.
 **Môi trường:** VS Code + extension Colab (GPU T4), dữ liệu qua Google Drive `MyDrive/Object-Detection-Vehicle-Trajectory`.
 
-Cập nhật lần cuối: 2026-12-01
+Cập nhật lần cuối: 2026-12-02
 
 ## Trạng thái các giai đoạn
 
@@ -16,7 +16,7 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 | 2 | Chọn & huấn luyện Object Detection | 🟨 | [02_object_detection.md](02_object_detection.md) | 2a xong: YOLO26x tốt nhất trên dữ liệu thật; train/val đã gán lại bằng yolo26x_sahi. 2b: chọn `yolo26s_1280` (F1 0.77, recall 0.67, xe nhỏ 0.60, 42.7 FPS T4). Đã thử train đủ 60 epoch và YOLO26m (chỉ +0.02, chậm 2.6 lần) → trần là chất lượng nhãn nháp |
 | 3 | Chọn thuật toán Multi-Object Tracking | ✅ | [03_multi_object_tracking.md](03_multi_object_tracking.md) | BoT-SORT tắt GMC, `track_buffer` 60 + lọc box lồng nhau + ghép track (`botsort_khong_gmc_buf60_loc_ghep`): 33.8 ID mới giữa khung / phút (ByteTrack 125), track TB 4.1 s, ~32 FPS trên T4. Box ma còn lại chủ yếu trên vỉa hè, không làm sai tốc độ xe đang chạy → xử lý bằng ROI ở GĐ 4. Chưa có IDF1/HOTA (không có nhãn ID) |
 | 4 | Hiệu chỉnh & ước lượng tốc độ | 🟨 | [04_uoc_luong_toc_do.md](04_uoc_luong_toc_do.md) | Đã ghép với thuật toán của `references/speed-monitor`: notebook 05 (tracks CSV → km/h, góc cúi tự tính, vùng mặt đường) + app local (`src/chay_speed_monitor.py`). H = 6.8 m (cầu vượt 5.5 m + tay cầm). Đã có 9 lượt xe chạy 40 km/h (đồng hồ) trong dataset: cách tính hiện tại lệch −48% đến +36% (do góc cúi tự tính sai + HFOV/zoom chưa đúng) → cần hiệu chỉnh từng cảnh bằng khoảng cách đo thật trên mặt đường |
-| 5 | Tối ưu thời gian thực & demo | ⬜ | – | Đo FPS end-to-end, xuất video demo |
+| 5 | Tối ưu thời gian thực & demo | 🟨 | [05_toi_uu_thoi_gian_thuc.md](05_toi_uu_thoi_gian_thuc.md) | App local GTX 1650: TensorRT FP16 736×1280 + detect ở luồng đọc trước → 16.6 → **35 FPS** (video 30 fps phát đúng tốc độ). Vùng mặt đường + xác nhận track + `new_track_thresh` 0.45: bản ghi rác < 5 km/h 41 → 18 / 27 → 0, xe chạy được đo không đổi. Chờ chạy notebook 06 (thêm lớp person) trên Colab; camera thật để sau |
 
 ## Mốc quan trọng
 
@@ -43,8 +43,9 @@ Ký hiệu: ⬜ chưa bắt đầu · 🟨 đang làm · ✅ xong · ⛔ bị ch
 ```
 data/                 (chỉ còn trên Google Drive) video gốc + kết quả xử lý
 notebook-colab/       notebook chạy trên Colab (01_data_preparation.ipynb, ...)
-src/                  code python chạy local: tracking_xe.py (detect + lọc box + tracker), chay_speed_monitor.py (app tốc độ)
-model/                trọng số model đã train
+src/                  code python chạy local (.venv): tracking_xe.py (detect + lọc box + tracker), chay_speed_monitor.py (app tốc độ),
+                      do_toc_do.py (đo FPS / xuất TensorRT), thu_tracker.py (dò tham số lọc), ve_vung_duong.py
+model/                engine TensorRT local (không commit); trọng số .pt nằm trên Drive model/
 docs/                 tài liệu theo dõi tiến độ (thư mục này)
 references/           code tham khảo, không commit (speed-monitor: thuật toán tốc độ dùng ở GĐ 4)
 ```

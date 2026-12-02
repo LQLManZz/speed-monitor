@@ -123,3 +123,12 @@ Ghi mới nhất lên trên. Mỗi mục: ngày · việc đã làm · kết qu�
   - Tạo bộ tài liệu theo dõi tiến độ trong `docs/`.
 - **Kết quả:** chạy thử toàn bộ notebook local trên 6 video ngắn – tất cả bước OK; sửa 3 lỗi (mất 3 s cuối video test, nguồn full range, tham số `half` deprecated).
 - **Tiếp theo:** upload lên Drive, chạy notebook trên Colab với đủ 17 video, rà soát nhãn tập test.
+- **GĐ 5 – chạy mượt + bớt box ma trên video** (user chốt ưu tiên video, được train lại trên Colab):
+  - Đo nền app local (GTX 1650): PyTorch FP32 @1280 chỉ 16.6 FPS → video 30 fps phát 55% tốc độ thật.
+  - TensorRT FP16: engine vuông 1280×1280 chỉ 38 ms và khớp `.pt` 90.6%; xuất ảnh **chữ nhật 736×1280** → 26.8 ms, khớp 99.5%.
+  - Đọc + detect ở luồng phụ, luồng chính track / tốc độ / vẽ → vòng lặp app **35.4 FPS**, kết quả giống hệt bản tuần tự.
+  - App có vùng mặt đường (tự nạp từ preset notebook 05), xác nhận track 3 frame + conf TB 0.35, `new_track_thresh` 0.45, hiện box detect thật.
+  - Đo: box Kalman chỉ lệch 0.9% chiều cao xe khi đọc đủ frame → "box trễ" trên video không do Kalman.
+  - `src/thu_tracker.py` dò 18 cách trên box đã cache; kiểm tra bằng `evaluate.py`: bản ghi < 5 km/h 41 → 18 (`IMG_9470`), 27 → 0 (`IMG_0170`); không đủ mẫu 46 → 19, 44 → 12; xe chạy được đo 528 → 527, 207 → 206; trung vị tốc độ không đổi. Ghi `tracker_chon.yaml` (bản cũ `tracker_chon_truoc_gd5.yaml`).
+  - Viết notebook 06 (thêm lớp person từ yolo26x COCO, bỏ nhãn xe 2 bánh trùng người đi bộ), chạy thử BƯỚC 2 local trên 20 ảnh OK.
+- **Tiếp theo:** chạy notebook 06 trên Colab → xuất engine model mới → `thu_tracker.py` so track ma; xem app giao diện bằng mắt; camera thật.
