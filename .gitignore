@@ -1,19 +1,34 @@
-*
-!*/
-!.gitignore
-!*.py
-!*.ipynb
-!*.md
-!*.yaml
-!*.json
-!*.csv
-
-# Repo tham khảo của bên thứ ba, chỉ đọc cục bộ, không commit
-references/
-
-# Môi trường Python local
+# Python & virtual environments
+__pycache__/
+*.pyc
 .venv/
+venv/
+.env
+
+# Runtime outputs & videos
+logs/*
+!logs/.gitkeep
+video/*
+!video/.gitkeep
+demo/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Model weights & TensorRT engines
+*.pt
+*.pth
+*.onnx
+*.engine
+best.pt
+model/
+weights/
+
+# Local references & scratch notes
+references/
 disk-cleaner-notice.md
 
-# Video demo (src/demo_tracking.py)
-demo/
+# IDEs
+.idea/
+.vscode/
