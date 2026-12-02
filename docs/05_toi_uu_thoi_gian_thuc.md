@@ -79,6 +79,39 @@ Chỉ số: **xe thật** = track ≥ 50% thời gian trong vùng mặt đườn
 - Ô tô trung vị `IMG_0170` 31.2 → 35.2 km/h: bản cũ có ô tô đỗ ghi 0–5 km/h kéo trung vị xuống.
 - Còn lại trên `IMG_9470`: 18 bản ghi < 5 km/h trong vùng mặt đường (xe dừng ở nút giao, xe đỗ sát lề) + box người đi bộ bị nhận là xe máy → notebook 06.
 
+## Đỡ việc cho thuật toán tốc độ: lớp ổn định + nối track online (2026-12-02)
+
+Đo trên box cache (2 video ngày, cấu hình `moi45_c35`): 5.4% / 7.5% số ID có lớp nhảy giữa các frame; 90 / 831 và 82 / 477 ID là mảnh có thể nối (mất giữa khung → ID mới ≤ 2 s, gần vị trí ngoại suy, cùng nhóm lớp); box rung nhỏ (điểm đáy lệch đường thẳng trung vị 1.1%, p90 2.8% chiều cao) → không làm mượt.
+
+Thêm vào `src/tracking_xe.py` (khoá trong `tracker_chon.yaml`, đầu ra `capNhat` giữ nguyên dạng):
+- `lop_on_dinh`: trả lớp nhiều nhất của ID tính đến frame đó.
+- `noi_track`: lúc 1 ID mới vừa được xác nhận, tìm xe mất dấu 1–60 frame, cùng nhóm lớp (2 bánh / 4 bánh), chiều cao box 0.6–1.67 lần, điểm đáy cách vị trí ngoại suy (vận tốc 10 frame cuối) < `noi_sai_toi_da` × chiều cao box → trả ID cũ. Online, không trễ (khác `ghepTrack` notebook 04 phải đợi 2 s).
+
+| `thu_tracker.py`, 3 video | ID mới giữa khung / phút | Mất giữa khung / phút | Track dài TB (s) | Xe thật box / frame | Track ma / phút | ID đổi lớp | Số lần nối |
+|---|---|---|---|---|---|---|---|
+| `moi45_c35` (trước) | 32.2 | 19.8 | 4.74 | 37.50 | 93.1 | 5.9% | 0 |
+| + lớp ổn định | 32.2 | 19.8 | 4.74 | 37.50 | 93.1 | 0.9% | 0 |
+| **+ nối 0.5 (chọn)** | 31.2 | 18.8 | 4.98 | 37.75 | 84.8 | 1.0% | 60 |
+| + nối 0.7 | 30.9 | 17.5 | 5.07 | 37.76 | 78.1 | 1.0% | 109 |
+| + nối 1.0 | 30.6 | 16.9 | 5.34 | 37.86 | 71.7 | 1.1% | 167 |
+| + nối 1.5 | 30.6 | 16.3 | 5.63 | 37.97 | 65.0 | 0.9% | 247 |
+
+Xem tận mắt 24 cặp được nối mỗi ngưỡng: 0.5 gần như đúng hết (xe khuất sau cột điện / cây cọ, xe sát mép, xe đỗ trên vỉa hè), 1–2 cặp không chắc ở chỗ 2 xe đi sát; 1.0 có 3–4 cặp nối nhầm xe bên cạnh khi đường đông (sai lệch > 0.6).
+
+`evaluate.py` (số liệu tự dao động ±1 giữa các lần chạy do TensorRT + luồng đọc trước):
+
+| Video | Cách | Bản ghi | < 5 km/h | Xe chạy được đo | Không đủ mẫu |
+|---|---|---|---|---|---|
+| IMG_9470 | tắt cả hai | 545 | 19 | 526 | 18 |
+| | lớp ổn định | 545 | 19 | 526 | 18 |
+| | **lớp + nối 0.5** | 542 | 17 | 525 | 16 |
+| | lớp + nối 1.0 | 536 | 18 | **518** | 12 |
+| IMG_0170 | tắt cả hai / lớp / lớp + nối 0.5 | 206 | 1 | 205 | 13 |
+| | lớp + nối 1.0 | 206 | 1 | 205 | 11 |
+
+→ Bật `lop_on_dinh` + `noi_track` ngưỡng 0.5 trong `tracker_chon.yaml`. Ngưỡng 1.0 mất 8 xe chạy (nối nhầm). Lợi ở mức vừa phải: bớt 2 xe không đủ mẫu + 3 bản ghi trùng trên `IMG_9470`, lớp không nhảy nữa (speed-monitor tra bề rộng xe theo lớp để tự tính độ cao camera).
+`thu_tracker.py`: mọi cách cũ tự tắt 2 khoá này để bảng cũ vẫn so được (đã chạy lại `moi45_c35`: y hệt).
+
 ## Kiểm tra trên video chưa dùng để chỉnh ngưỡng (2026-12-02)
 
 Video `1794669881572_..._8590852279057819076.mp4` (data/test): **ban đêm**, 848×480, 118 s, 2 lòng đường + nút giao phía xa, cây che góc trái. Camera này **có trong tập train** (2 video đêm cùng mã camera `8590852`, ~470 ảnh) nhưng clip này chưa dùng để chọn ngưỡng. Vùng mặt đường vẽ tay (`data/toc_do/vung_duong/<video>.json`, cả 2 lòng đường: 75% box conf ≥ 0.35 nằm trong).
@@ -150,6 +183,7 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 - [ ] User xem 4 video có nhãn bằng mắt, ghi lỗi còn thấy
 - [x] Chốt phạm vi chỉ ban ngày (không làm nhãn ảnh đêm) – 2026-12-02
 - [x] Viết giao diện cho người làm thuật toán tốc độ: [06_giao_dien_tracking.md](06_giao_dien_tracking.md), chạy thử ví dụ OK – 2026-12-02
+- [x] Lớp ổn định theo ID + nối track online ngưỡng 0.5 → bật trong `tracker_chon.yaml` – 2026-12-02
 - [ ] Camera thật: nguồn đọc luồng riêng lấy frame mới nhất + tracker hiểu thời gian khi bỏ frame (`--buoc 2/3` của `thu_tracker.py` để đo)
 - [ ] Đạt mốc **M5**
 
@@ -168,6 +202,7 @@ Engine `model/yolo26s_nguoi_di_bo_736x1280_fp16.engine` (local). Điều kiện 
 | 2026-12-02 | `new_track_thresh` 0.45, xác nhận 3 frame, conf TB ≥ 0.35, vùng mặt đường trước tracker | Track ma −60%, xe chạy được đo −0.2 / −0.5%, tốc độ trung vị không đổi; 0.55 bắt đầu mất xe chạy |
 | 2026-12-02 | Không tìm cách sửa "box trễ" thêm cho video | Đo được box Kalman chỉ lệch 0.9% chiều cao xe khi đọc đủ frame |
 | 2026-12-02 | Thêm lớp person thay vì CVAT ảnh âm | Người đi bộ là loại box ma trong đường khó lọc nhất; nhãn person lấy tự động từ yolo26x, không tốn công gán tay |
+| 2026-12-02 | Bật `lop_on_dinh` + `noi_track` (ngưỡng 0.5) | ID đổi lớp 5.9% → 0.9%, nối 60 mảnh gần như đúng hết, xe chạy được đo không giảm; ngưỡng 1.0 nối nhầm, mất 8 xe chạy |
 | 2026-12-02 | Phạm vi: chỉ video ban ngày; giao detection + tracking cho người làm thuật toán tốc độ ([06_giao_dien_tracking.md](06_giao_dien_tracking.md)) | User chốt sau khi thấy video đêm yếu (lỗi ở detector, phải sửa nhãn ảnh đêm mới cải thiện được) |
 | 2026-12-02 | Không thay model bằng `yolo26s_1280_nguoi_di_bo` | Ở cấu hình app đang dùng track ma chỉ −2% (cần −30%), đo tốc độ mất 8 xe chạy + thêm 8 xe không đủ mẫu; lợi chỉ rõ khi không có vùng mặt đường (−39%) |
 | 2026-12-02 | Person = chỉ người đi bộ / đứng (ngoài box xe, cao/rộng ≥ 2.2, dưới chân không có xe 2 bánh); không bỏ nhãn xe nào | yolo26x hay sót xe máy chụp thẳng mặt → luật "thấy người, không thấy xe" xoá nhầm xe thật; người lái mang nhãn person chỉ trùng lên xe máy, không giúp tách người đi bộ |

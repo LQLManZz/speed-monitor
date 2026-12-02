@@ -42,7 +42,8 @@ while True:
 - `capNhat(frame)` nhận 1 frame BGR (như `cv2.VideoCapture.read()`), mọi độ phân giải, trả **list các xe đang được theo dõi ở frame đó**: `(x1, y1, x2, y2, id, conf, tên lớp)`.
 - Toạ độ: **pixel của frame gốc** (không phải ảnh thu nhỏ), `(x1, y1)` góc trên trái, `(x2, y2)` góc dưới phải.
 - Tên lớp: `bicycle`, `car`, `motorcycle`, `bus`, `truck`. Model có thêm lớp `person` thì đã bị bỏ trước khi trả.
-- `id`: số nguyên, giữ nguyên cho 1 xe suốt lúc còn theo dõi được; xe mất dấu > 60 frame (2 s) thì ID đó không dùng lại.
+- `id`: số nguyên, giữ nguyên cho 1 xe suốt lúc còn theo dõi được. Xe mất dấu ≤ 2 s (bị cột / cây / xe khác che) rồi hiện lại: nếu khớp hướng chạy thì **vẫn trả ID cũ** (`noi_track`); mất > 2 s thì ID đó không dùng lại. ID không liên tục (có thể nhảy cóc, có thể ≥ 1 000 000 trong trường hợp hiếm).
+- Lớp: là **lớp xuất hiện nhiều nhất của ID tính đến frame đó** (`lop_on_dinh`), không nhảy car ↔ truck giữa các frame.
 - Muốn tách detect sang luồng khác cho nhanh (cách app làm để đạt 35 FPS): `detTho = boTrack.detectTho(frame)` ở luồng phụ, rồi `boTrack.capNhat(frame, detTho)` ở luồng chính.
 
 ## Bảo đảm (đo trên 3 video ban ngày, 2026-12-02)
@@ -52,16 +53,17 @@ while True:
 | Tốc độ | 35 FPS cả đọc + detect + track trên GTX 1650 (engine, detect ở luồng phụ); tracker ~6 ms / frame | [05](05_toi_uu_thoi_gian_thuc.md) |
 | Box | Là **box detect của chính frame đó**, không phải box dự đoán Kalman → không đi chậm sau xe | `box_detect_that: True` |
 | Chỉ hiện xe đã xác nhận | Track phải khớp ≥ 3 frame **và** conf trung bình ≥ 0.35; chỉ tạo track mới từ box conf ≥ 0.45; box ngoài vùng mặt đường bị bỏ trước tracker | `tracker_chon.yaml` |
-| Xe đang chạy được đo trọn | 527 / 546 và 206 / 218 xe (96.5% và 94.5%), phần còn lại "không đủ mẫu" | `evaluate.py`, [05](05_toi_uu_thoi_gian_thuc.md) |
-| Rác < 5 km/h | 18 / 545 và 0 / 206 bản ghi (chủ yếu xe dừng thật) | như trên |
-| ID đứt / đổi | ~32 ID mới giữa khung / phút, track dài TB 4.7 s | `thu_tracker.py`, `moi45_c35` |
+| Xe đang chạy được đo trọn | 525 / 541 và 205 / 218 xe (97% và 94%), phần còn lại "không đủ mẫu" | `evaluate.py`, [05](05_toi_uu_thoi_gian_thuc.md) |
+| Rác < 5 km/h | 17 / 542 và 1 / 206 bản ghi (chủ yếu xe dừng thật) | như trên |
+| ID đứt / đổi | ~31 ID mới giữa khung / phút, track dài TB 5.0 s; ID đổi lớp 0.9% | `thu_tracker.py`, `moi45_c35_noi05` |
+| Box rung | Điểm đáy lệch khỏi đường thẳng (cửa sổ 0.5 s): trung vị 1.1%, p90 2.8% chiều cao box | đo 2026-12-02 |
 
 ## Giới hạn – phía tính tốc độ cần xử lý
 
 1. **Xe dừng thật vẫn có track** (chờ đèn đỏ, đỗ sát lề trong vùng mặt đường) → tốc độ ≈ 0. Không phải lỗi detect; cần luật riêng (bỏ bản ghi đi được < 1 chiều dài xe, hoặc ghi nhận là xe dừng).
-2. **Track có thể đứt: 1 xe ra 2 ID nối tiếp** (3.5–5.5% xe không đủ mẫu ở ban ngày). App không ghép track vì phải trễ 2 s; nếu chấp nhận trễ thì dùng lại `ghepTrack` của notebook 04 (khoá `ghep_track` trong `tracker_chon.yaml`).
-3. **Box rung nhẹ theo từng frame** (box detect thật, không làm mượt) → tính tốc độ bằng cách khớp đường (vd Theil-Sen như speed-monitor) trên nhiều điểm, không lấy hiệu 2 frame liền nhau.
-4. **Lớp của 1 ID có thể đổi giữa các frame** (car ↔ truck, bicycle ↔ motorcycle) → lấy lớp xuất hiện nhiều nhất theo ID.
+2. **Track vẫn có thể đứt: 1 xe ra 2 ID nối tiếp** (3–6% xe không đủ mẫu ở ban ngày). Phía tracking đã nối online các mảnh chắc chắn (ngưỡng chặt 0.5 để không nối nhầm xe bên cạnh); phần còn lại là chỗ không chắc → phía tốc độ không cần nối thêm, chỉ cần bỏ track quá ngắn.
+3. **Box rung rất nhẹ** (trung vị 1.1% chiều cao box, không làm mượt để không trễ) → khớp đường (vd Theil-Sen như speed-monitor) trên nhiều điểm là đủ, không lấy hiệu 2 frame liền nhau.
+4. **Lớp đã ổn định theo ID**, nhưng vài frame đầu của 1 ID lớp còn có thể đổi 1 lần (lúc chưa đủ số đếm) → nếu cần lớp chắc chắn thì lấy lớp ở frame cuối của ID.
 5. **Xe nhỏ ở xa hay bị sót / nhấp nháy** (recall xe nhỏ 0.60 trên 30 ảnh chuẩn) → chỉ đo trong vùng gần camera.
 6. **Thời gian = số frame / FPS, phải đưa đủ mọi frame.** Tracker không biết thời gian thật; bỏ frame thì xe "nhảy" xa hơn dự đoán → ID đứt nhiều hơn (chưa đo kỹ).
 7. **Mỗi góc quay mới cần vùng mặt đường** (`src/ve_vung_duong.py`, vẽ cả các lòng đường cần đo). Thiếu vùng → box ma trên vỉa hè thành track.

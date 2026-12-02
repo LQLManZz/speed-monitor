@@ -13,6 +13,10 @@
 #      xác nhận track  : box ma hay chỉ sống vài frame với conf thấp -> không hiện / không đo tốc độ
 #      vùng mặt đường  : giống notebook 05, nhưng lọc TRƯỚC tracker (box ma trên vỉa hè không thành track)
 #  - KHÔNG có ghepTrack (BƯỚC 2b notebook 04): phải đợi 2 s sau khi track mất mới biết có nối hay không
+#    Thay bằng nối track ONLINE (noi_track): làm ngược lại - lúc 1 ID mới vừa được xác nhận thì nhìn lại các xe
+#    mất dấu <= 2 s, xe nào cùng nhóm lớp + vị trí ngoại suy (theo vận tốc 10 frame cuối) khớp thì trả ID cũ
+#    -> không phải trễ. Đo 2026-12-02: 11-17% số ID là mảnh tách ra của cùng 1 xe
+#  - lop_on_dinh: lớp trả ra = lớp nhiều nhất của ID đến frame này (5-7.5% số ID có lớp nhảy giữa các frame)
 #  - tham số đọc từ tracker_chon.yaml; thiếu khoá nào thì dùng mặc định trong macDinhThem
 #  - model .engine (TensorRT) dùng y như .pt, nhưng imgsz cố định lúc xuất -> tên engine ghi cỡ ảnh
 #    (vd yolo26s_736x1280_fp16.engine = cao 736 x rộng 1280), BoTrackXe tự đọc cỡ ảnh từ tên, bỏ qua kichThuocAnh.
@@ -34,6 +38,11 @@ macDinhThem = {
     "so_lan_xac_nhan": 3,           # track phải khớp >= 3 frame mới hiện (1 = hiện ngay như ultralytics)
     "conf_tb_hien": 0.3,            # và conf trung bình >= 0.3
     "nong_vung_duong": 0.03,        # nới vùng mặt đường ra 3% chiều rộng ảnh (xe sát mép không bị cắt)
+    "lop_on_dinh": False,           # True = trả lớp xuất hiện nhiều nhất của ID (không nhảy car <-> truck giữa các frame)
+    "noi_track": False,             # True = ID mới vừa xác nhận mà khớp 1 xe vừa mất dấu -> trả lại ID cũ của xe đó
+    "noi_khe_toi_da": 60,           # xe mất dấu tối đa 60 frame (2 s) mới còn được nối
+    "noi_sai_toi_da": 1.0,          # điểm đáy ID mới cách vị trí ngoại suy của xe cũ < 1.0 chiều cao box
+    "nhom_lop": {0: 2, 2: 2, 1: 4, 3: 4, 4: 4},   # chỉ nối trong cùng nhóm: 2 bánh (bicycle, motorcycle) / 4 bánh
 }
 
 
@@ -143,6 +152,13 @@ class BoTrackXe:
         self.thongKeId = {}          # id -> [số lần khớp, tổng conf, frame cuối thấy]
         self.soFrame = 0
         self.doTre = [0.0, 0, 0]     # [tổng độ lệch box Kalman - box detect, số box, số box lệch > 10% chiều cao]
+        # nối track online + lớp ổn định: "id tracker" (ultralytics đặt) khác "id trả ra" khi đã nối
+        self.daHien = set()          # id tracker đã từng được trả ra (đã qua xác nhận)
+        self.doiId = {}              # id tracker -> id trả ra (chỉ có khi khác nhau)
+        self.chuId = {}              # id trả ra -> id tracker đang giữ nó
+        self.ttRa = {}               # id trả ra -> {"lichSu": [(frame, x đáy, y đáy)], "cao", "cuoi", "demLop"}
+        self.idRieng = 10 ** 6       # cấp cho track cũ "sống lại" sau khi đã nhường ID (hiếm)
+        self.dsNoi = []              # (frame, id tracker mới, id cũ, sai lệch / chiều cao) -> để kiểm tra
 
     def datVungDuong(self, vungDuong):
         # đổi vùng mặt đường (None = cả khung). Mặt nạ tạo lại ở frame sau theo đúng kích thước ảnh
@@ -205,12 +221,57 @@ class BoTrackXe:
     def phatHien(self, frame):
         return self.locDet(self.detectTho(frame))
 
+    def timTrackCu(self, xDay, yDay, cao, lop, dangCo):
+        # ID mới vừa xác nhận -> id trả ra của xe vừa mất dấu khớp nó nhất (None nếu không có)
+        # Lưu ý: chỉ xét xe mất 1..noi_khe_toi_da frame, cùng nhóm lớp, chiều cao box gần bằng (0.6-1.67 lần)
+        nhomLop = self.caiDat["nhom_lop"]
+        idTot, saiTot = None, float(self.caiDat["noi_sai_toi_da"])
+        for idRa, tt in self.ttRa.items():
+            khe = self.soFrame - tt["cuoi"]
+            if idRa in dangCo or khe < 1 or khe > self.caiDat["noi_khe_toi_da"]:
+                continue
+            lopCu = max(tt["demLop"], key=tt["demLop"].get)
+            if nhomLop.get(lopCu, -1) != nhomLop.get(lop, -2) or not 0.6 <= cao / tt["cao"] <= 1 / 0.6:
+                continue
+            lichSu = np.array(tt["lichSu"])
+            vx = vy = 0.0
+            if len(lichSu) >= 3:
+                vx = np.polyfit(lichSu[:, 0], lichSu[:, 1], 1)[0]
+                vy = np.polyfit(lichSu[:, 0], lichSu[:, 2], 1)[0]
+            sai = np.hypot(lichSu[-1, 1] + vx * khe - xDay, lichSu[-1, 2] + vy * khe - yDay) / tt["cao"]
+            if sai < saiTot:
+                idTot, saiTot = idRa, sai
+        return idTot, saiTot
+
+    def layIdRa(self, idTrack, xDay, yDay, cao, lop, dangCo):
+        # id tracker -> id trả ra (nối vào xe cũ ở lần đầu được hiện nếu noi_track bật)
+        if idTrack not in self.daHien:
+            self.daHien.add(idTrack)
+            if self.caiDat["noi_track"]:
+                idCu, sai = self.timTrackCu(xDay, yDay, cao, lop, dangCo)
+                if idCu is not None:
+                    self.doiId[idTrack] = idCu
+                    self.chuId[idCu] = idTrack
+                    fCu, xCu, yCu = self.ttRa[idCu]["lichSu"][-1]
+                    self.dsNoi.append({"frame": self.soFrame, "id_moi": idTrack, "id_cu": idCu, "sai": round(float(sai), 3),
+                                       "frame_cu": fCu, "x_cu": xCu, "y_cu": yCu, "cao_cu": self.ttRa[idCu]["cao"],
+                                       "x_moi": xDay, "y_moi": yDay, "cao_moi": cao})
+        idRa = self.doiId.get(idTrack, idTrack)
+        if self.chuId.setdefault(idRa, idTrack) != idTrack:
+            # track cũ tự sống lại (BoT-SORT tìm lại được) sau khi ID của nó đã trao cho track mới -> cấp ID riêng
+            self.idRieng += 1
+            idRa = self.doiId[idTrack] = self.idRieng
+            self.chuId[idRa] = idTrack
+        return idRa
+
     def theoDoi(self, det, frame=None):
-        # tracker.update + lấy box detect thật + chỉ giữ track đã xác nhận
+        # tracker.update + lấy box detect thật + chỉ giữ track đã xác nhận (+ nối track, lớp ổn định nếu bật)
         # -> list (x1, y1, x2, y2, id, conf, chỉ số lớp)
         # Lưu ý: frame chỉ dùng cho GMC / ReID (đang tắt) -> thu_tracker.py truyền None được
         self.soFrame += 1
         dsTrack = self.tracker.update(det, frame)      # [x1, y1, x2, y2, id, conf, lớp, chỉ số box]
+        # xe đang có mặt ở frame này -> không được đem nối cho ID mới
+        dangCo = {self.doiId.get(int(t[4]), int(t[4])) for t in dsTrack if int(t[4]) in self.daHien}
         ketQua = []
         for x1, y1, x2, y2, idTrack, diem, lop, chiSo in dsTrack:
             idTrack = int(idTrack)
@@ -229,11 +290,22 @@ class BoTrackXe:
                 self.doTre[2] += lech > 0.1
                 if self.caiDat["box_detect_that"]:
                     x1, y1, x2, y2 = dx1, dy1, dx2, dy2
-            ketQua.append((float(x1), float(y1), float(x2), float(y2), idTrack, float(diem), int(lop)))
+            lop = int(lop)
+            xDay, yDay, cao = (x1 + x2) / 2, y2, max(y2 - y1, 1.0)
+            idRa = self.layIdRa(idTrack, xDay, yDay, cao, lop, dangCo)
+            tt = self.ttRa.setdefault(idRa, {"lichSu": [], "cao": cao, "demLop": {}})
+            tt["lichSu"] = tt["lichSu"][-9:] + [(self.soFrame, xDay, yDay)]
+            tt["cao"] = 0.8 * tt["cao"] + 0.2 * cao
+            tt["cuoi"] = self.soFrame
+            tt["demLop"][lop] = tt["demLop"].get(lop, 0) + 1
+            if self.caiDat["lop_on_dinh"]:
+                lop = max(tt["demLop"], key=tt["demLop"].get)
+            ketQua.append((float(x1), float(y1), float(x2), float(y2), idRa, float(diem), lop))
         if self.soFrame % 300 == 0:
             # xoá thống kê của ID đã mất quá lâu (gấp đôi track_buffer) cho khỏi phình bộ nhớ
             hetHan = self.soFrame - 2 * int(self.caiDat.get("track_buffer", 30))
             self.thongKeId = {k: v for k, v in self.thongKeId.items() if v[2] >= hetHan}
+            self.ttRa = {k: v for k, v in self.ttRa.items() if v["cuoi"] >= hetHan}
         return ketQua
 
     def capNhat(self, frame, detTho=None):

@@ -76,6 +76,17 @@ for nguongMoi in [0.25, 0.35, 0.45, 0.55]:
             {"box_detect_that": True, "so_lan_xac_nhan": 3, "conf_tb_hien": confHien,
              "new_track_thresh": nguongMoi}, True)
 
+# lớp ổn định + nối track online (2026-12-02) trên nền cấu hình đang dùng moi45_c35
+nenDangDung = {"box_detect_that": True, "so_lan_xac_nhan": 3, "conf_tb_hien": 0.35, "new_track_thresh": 0.45}
+dsCachThu["moi45_c35_lop"] = ({**nenDangDung, "lop_on_dinh": True}, True)
+for saiNoi in [0.5, 0.7, 1.0, 1.5]:
+    dsCachThu["moi45_c35_noi" + str(int(saiNoi * 10)).zfill(2)] = (
+        {**nenDangDung, "lop_on_dinh": True, "noi_track": True, "noi_sai_toi_da": saiNoi}, True)
+
+# Lưu ý: tracker_chon.yaml đã bật lop_on_dinh + noi_track -> cách nào không ghi rõ thì tắt, để bảng cũ so được
+for tenCach, (thay, coVung) in list(dsCachThu.items()):
+    dsCachThu[tenCach] = ({"lop_on_dinh": False, "noi_track": False, **thay}, coVung)
+
 # chấm điểm (giống notebook 04)
 leBien = 0.03
 caoToiThieu = 0.05
@@ -137,7 +148,11 @@ def chayMotCach(tenCach, cache, vung):
             banGhi.append((f, idTrack, x1, y1, x2, y2, diem, lop))
     msTracker = 1000 * (time.perf_counter() - t0) / max((len(batDau) - 1) // args.buoc, 1)
     bang = pd.DataFrame(banGhi, columns=["frame", "id", "x1", "y1", "x2", "y2", "conf", "lop"])
+    dsNoiGanNhat[:] = boTrack.dsNoi                     # để kiểm tra tận mắt các cặp được nối
     return bang, msTracker, boTrack.doTre
+
+
+dsNoiGanNhat = []
 
 
 def chamDiem(bang, soFrame, fps, cao, rong, vung):
@@ -200,6 +215,7 @@ def thuMoiCach():
                 continue
             bang, msTracker, doTre = chayMotCach(tenCach, cache, vung)
             diem = chamDiem(bang, soFrame, fps, int(cache["cao"]), int(cache["rong"]), vung)
+            diem.update({"so_noi": len(dsNoiGanNhat), "lop_doi_tl": float((bang.groupby("id")["lop"].nunique() > 1).mean())})
             diem.update({"cach": tenCach, "video": tenVideo, "phut": soFrame / fps / 60, "ms_tracker": msTracker,
                          "do_tre_tb": doTre[0] / max(doTre[1], 1), "tl_tre_10": doTre[2] / max(doTre[1], 1)})
             dsKetQua.append(diem)
@@ -207,10 +223,11 @@ def thuMoiCach():
     bang = pd.DataFrame(dsKetQua)
     # gộp 3 video, trọng số theo thời lượng (giống notebook 04)
     dsCot = ["id_moi_giua_khung_phut", "mat_giua_khung_phut", "tl_track_vun", "track_dai_tb_giay",
-             "xe_that_frame", "track_ma_phut", "ngoai_duong_phut", "dung_yen_phut", "ms_tracker", "do_tre_tb", "tl_tre_10"]
+             "xe_that_frame", "track_ma_phut", "ngoai_duong_phut", "dung_yen_phut", "ms_tracker", "do_tre_tb", "tl_tre_10",
+             "lop_doi_tl"]
     tong = bang.groupby("cach").apply(
         lambda g: pd.Series({c: np.average(g[c], weights=g["phut"]) for c in dsCot}
-                            | {"so_id": g["so_id"].sum(), "so_xe_that": g["so_xe_that"].sum()}),
+                            | {"so_id": g["so_id"].sum(), "so_xe_that": g["so_xe_that"].sum(), "so_noi": g["so_noi"].sum()}),
         include_groups=False).reset_index()
     tong["dat"] = tong["xe_that_frame"] >= 0.97 * tong["xe_that_frame"].max()
     tong = tong.sort_values(["dat", "track_ma_phut"], ascending=[False, True])
