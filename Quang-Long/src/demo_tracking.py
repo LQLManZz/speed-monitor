@@ -24,8 +24,9 @@ import cv2
 import numpy as np
 import pandas as pd
 
-thuMucGoc = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(thuMucGoc / "src"))
+thuMucSrc = Path(__file__).resolve().parent
+thuMucGoc = thuMucSrc.parent.parent
+sys.path.insert(0, str(thuMucSrc))
 from tracking_xe import BoTrackXe, docVungDuong        # noqa: E402
 
 dsVideoMacDinh = ["IMG_0169", "IMG_0172", "IMG_0173", "IMG_9468", "IMG_9471", "IMG_9472",

@@ -31,8 +31,12 @@ from pathlib import Path
 
 import yaml
 
-thuMucGoc = Path(__file__).resolve().parent.parent
-thuMucSpeedMonitor = thuMucGoc / "references" / "speed-monitor"
+thuMucSrc = Path(__file__).resolve().parent
+thuMucGoc = thuMucSrc.parent.parent
+thuMucSpeedMonitor = (
+    thuMucGoc if (thuMucGoc / "speed_monitor").is_dir()
+    else thuMucGoc / "references" / "speed-monitor"
+)
 doiTenLop = {"motorcycle": "motorbike"}        # tên lớp model -> tên speed-monitor dùng để tra bề rộng xe
 beRongThem = {"bicycle": 0.6}                  # speed-monitor chưa có bề rộng xe đạp (mét)
 xuLyNguyenAnh = True                           # True: không thu nhỏ về 960 px như speed-monitor (detector train @1280)
@@ -64,7 +68,7 @@ for canCo in [thuMucSpeedMonitor / "speed_monitor", fileModel, fileTrackerChon]:
         sys.exit("Chưa có " + str(canCo))
 
 sys.path.insert(0, str(thuMucSpeedMonitor))
-sys.path.insert(0, str(thuMucGoc / "src"))
+sys.path.insert(0, str(thuMucSrc))
 from speed_monitor import config as cauHinhSM      # noqa: E402
 from speed_monitor import processor               # noqa: E402
 from speed_monitor import video_source            # noqa: E402
