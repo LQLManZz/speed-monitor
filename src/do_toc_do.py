@@ -40,6 +40,7 @@ thamSo.add_argument("--so-sanh", nargs=2, default=None, help="2 model (.pt và .
 args = thamSo.parse_args()
 
 thuMucDuAn = Path(args.du_an)
+kichThuocTrain = 1280                                   # imgsz lúc train, nằm trong tên .pt (yolo26s_1280...)
 fileTrackerChon = thuMucDuAn / "data" / "tracking" / "tracker_chon.yaml"
 fileVideo = thuMucDuAn / "data" / "test" / "videos" / args.video
 
@@ -64,7 +65,9 @@ def docFrame(soFrame):
 def xuatEngine():
     from ultralytics import YOLO
     filePt = thuMucDuAn / "model" / args.xuat_engine
-    tenEngine = filePt.stem.split("_")[0] + "_" + str(args.kich_thuoc_anh) + "_fp16.engine"
+    # yolo26s_1280.pt -> yolo26s_736x1280_fp16.engine ; yolo26s_1280_nguoi_di_bo.pt -> yolo26s_nguoi_di_bo_736x1280_fp16.engine
+    # Lưu ý: không cắt chỉ lấy "yolo26s" -> model train lại sẽ ghi đè engine của model cũ
+    tenEngine = filePt.stem.replace("_" + str(kichThuocTrain), "") + "_" + str(args.kich_thuoc_anh) + "_fp16.engine"
     fileDich = thuMucGoc / "model" / tenEngine
     # Lưu ý: chép .pt xuống ổ local trước -> ultralytics ghi file tạm .onnx / .engine cạnh .pt, không ghi lên Drive
     thuMucTam = thuMucGoc / "model" / "tam_xuat"
