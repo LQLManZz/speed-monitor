@@ -17,7 +17,7 @@ Với mỗi xe đi qua **vùng đo**, hệ thống ghi: loại xe, chiều đi, 
 4. **Độ cao H tự động:** với xe loại j có bề rộng thật W, khung rộng w pixel ở hàng v, ta có H = (f·W / w) · d(v). Mỗi xe đo xong đóng góp một giá trị (trung vị các mẫu của xe), H dùng để tính là **trung vị** trên các xe gần nhất (cần tối thiểu 8 xe; chưa đủ thì dùng H nhập tay). Đây là ý tưởng "kích thước trung vị của loại xe làm thước đo" của bài báo.
 5. **Vùng đo:** chỉ đo xe có điểm bám nằm trong một băng ngang (mặc định từ 8% đến 40% chiều cao từ mép dưới). Xe ở xa quá thì nhỏ, sai số lớn nên bị bỏ ra ngoài.
 6. **Tốc độ:** trong vùng đo, vị trí (X, Z) theo thời gian được khớp đường thẳng bền vững (Theil-Sen). Tốc độ = |độ dốc| × H × k × 3,6. Khi xe đang trong vùng đo, nhãn hiện tốc độ tức thời (có làm mượt); khi xe rời vùng đo (hoặc mất ID mà đã đủ mẫu), hệ thống **chốt kết quả cuối**, ghi vào CSV và giữ nhãn tốc độ đó trên khung xe.
-7. **Điều kiện chốt:** tối thiểu 8 mẫu và 0,5 giây trong vùng đo. Xe vào vùng đo nhưng không đủ mẫu được đếm là "không đo được" (ghi vào file `_lost.csv`). Tốc độ dưới 2 km/h được ghi là 0 (xe đứng); trên 120 km/h bị đánh `hop_le = 0` và không tính vào thống kê.
+7. **Điều kiện chốt:** tối thiểu 6 mẫu và 0,5 giây trong vùng đo. Xe vào vùng đo nhưng không đủ mẫu được đếm là "không đo được" (ghi vào file `_lost.csv`). Tốc độ dưới 2 km/h được ghi là 0 (xe đứng); trên 120 km/h bị đánh `hop_le = 0` và không tính vào thống kê.
 8. **Thống kê:** tốc độ trung bình theo loại xe, tốc độ dòng xe là trung bình có trọng số theo số xe của từng loại (công thức 37, 38 của bài báo), tình trạng: kẹt (< 15 km/h), đông (< 30 km/h), thông thoáng.
 9. **Mốc thời gian:** file video dùng `số frame / FPS`; webcam / IP camera dùng đồng hồ thật, vì FPS của luồng mạng không ổn định.
 
@@ -54,6 +54,7 @@ speed_monitor/
 │   ├── test_speed.py             # Hình học, tốc độ, tự tính H, hệ số, thống kê, sai số
 │   ├── test_presets.py           # Lưu / nạp / xóa bộ hệ số, liên kết video, cảnh báo đánh giá trùng video
 │   ├── test_session_log.py       # File JSON phiên: lần đổi thông số, thống kê cuối, ghi an toàn
+│   ├── test_playback.py          # Đồng bộ phát file video: chờ, bỏ frame ở chế độ mượt / chính xác
 │   ├── test_source.py            # Đọc địa chỉ IP rút gọn, mốc thời gian video
 │   └── test_pipeline.py          # Pipeline với bộ nhận diện giả, ghi CSV
 │
@@ -94,7 +95,7 @@ Cột trái gồm nguồn video, trạng thái và hai tab; cột phải là vid
 | `test1.mp4` | File trong `video/` |
 
    Cổng và đường dẫn mặc định (`8080`, `/video`, của ứng dụng IP Webcam trên Android) đổi được trong `config.py`.
-2. Bấm **Start**. Trên video:
+2. Bấm **Start**. Công tắc **"Chạy mượt"** quyết định cách phát file video khi máy xử lý chậm hơn FPS của video: bật thì bỏ bớt frame để video chạy đúng tốc độ thực (mặc định), tắt thì không bỏ frame nào nên video có thể chạy chậm hơn nhưng nhiều dữ liệu hơn (dùng khi đánh giá). Dòng trạng thái hiện "x FPS (video gốc y FPS)" để bạn thấy máy theo kịp hay không. Trên video:
    - **băng vàng** là vùng đo, kèm khoảng cách tới camera (ví dụ "cach cam 14 - 28 m");
    - **đường nét đứt xanh lơ** là đường chân trời theo góc cúi đang đặt (để căn góc cúi);
    - mỗi xe có khung, ID, và **nhãn tốc độ màu đỏ** (`dang do...` khi mới vào vùng đo chưa đủ mẫu).
@@ -115,7 +116,7 @@ Tab **Hệ số** mặc định chỉ hiện **3 hệ số**. Chỉnh bằng cá
 
 Dòng đầu của tab hiện H đang dùng và khoảng cách vùng đo tới camera, để đối chiếu với thực tế. Công tắc **"Hiện hệ số nâng cao"** mở thêm độ cao H, vùng đo và bề rộng xe; các hệ số này đã có giá trị hợp lý nên thường không cần chỉnh (xem bảng dưới).
 
-**Góc cúi và HFOV là hai hệ số nhạy nhất** (góc cúi lệch 1° làm tốc độ lệch khoảng 5 - 6% trong mô phỏng). Thứ tự chỉnh và số liệu độ nhạy nằm trong `HUONG_DAN_HE_SO.md`. Nguyên tắc: chỉnh trên **một** video chuẩn, kiểm tra trên các video tốc độ khác.
+**Góc cúi và HFOV là hai hệ số nhạy nhất** (góc cúi lệch 1° làm tốc độ lệch khoảng 5 - 6% trong mô phỏng). Giải thích từng hệ số bằng ví dụ, cách quay video bằng điện thoại, xử lý từng tình huống và số liệu độ nhạy nằm trong `HUONG_DAN_HE_SO.md`. Nguyên tắc: chỉnh trên **một** video chuẩn, kiểm tra trên các video tốc độ khác.
 
 ### Bộ hệ số (lưu và chuyển đổi giữa các video)
 
@@ -144,7 +145,7 @@ Khi bạn kéo thanh trượt, dòng "● đã chỉnh, chưa lưu" hiện lên.
 | Bề rộng thật theo loại xe | 0,71 / 1,74 / 2,45 / 2,0 m (xe máy / ô tô / bus / tải) | Lấy từ Table 1 của bài báo, là "thước đo" tỉ lệ |
 | Độ cao camera H | Tự tính từ bề rộng xe, trung vị trên các xe gần nhất (cần ≥ 8 xe) | Không cần đo ngoài đường; nhập tay chỉ là dự phòng lúc chưa đủ xe |
 | Vùng đo | 8% - 40% chiều cao từ mép dưới | Đủ dài và đủ gần camera cho đa số cảnh |
-| Điều kiện chốt kết quả | Tối thiểu 8 mẫu và 0,5 giây trong vùng đo | Tránh kết quả từ quá ít dữ liệu |
+| Điều kiện chốt kết quả | Tối thiểu 6 mẫu và 0,5 giây trong vùng đo | Tránh kết quả từ quá ít dữ liệu |
 | Xe đứng / không hợp lệ | Dưới 2 km/h ghi 0; trên 120 km/h bị loại | Khung nhận diện luôn rung nhẹ; loại số phi lý |
 | Ngưỡng tình trạng dòng xe | Dưới 15 km/h là kẹt, dưới 30 km/h là đông | Ngưỡng tham khảo, đổi trong `config.py` |
 
@@ -205,10 +206,10 @@ Mỗi phiên có thêm `speed_*.json` cùng tên với CSV. CSV ghi từng xe (n
 
 | Khóa | Nội dung |
 |---|---|
-| `phien` | Thời gian bắt đầu / kết thúc, trạng thái (`dang_chay`, `het_video`, `dung`, `loi`), nguồn video, tên file CSV, tên bộ hệ số |
+| `phien` | Thời gian bắt đầu / kết thúc, trạng thái (`dang_chay`, `het_video`, `dung`, `loi`), nguồn video, tên file CSV, tên bộ hệ số, chế độ phát (`che_do_phat`: `muot` hoặc `chinh_xac`) |
 | `he_so_ban_dau` | Toàn bộ hệ số lúc bắt đầu phiên (góc cúi, HFOV, k, H, vùng đo, bề rộng xe) |
 | `thay_doi_thong_so` | Các lần đổi thông số giữa phiên: thời điểm trong video, hệ số nào, từ giá trị nào sang giá trị nào, có đổi bộ hệ số không |
-| `ket_qua` | Thống kê cuối phiên: theo loại xe, tốc độ dòng xe và tình trạng, xe không đo được, H cuối cùng, vùng đo; nếu chạy `evaluate.py --true-speed` thì có thêm sai số so với tốc độ thật |
+| `ket_qua` | Thống kê cuối phiên: theo loại xe, tốc độ dòng xe và tình trạng, xe không đo được, H cuối cùng, vùng đo, số frame đã bỏ qua (`frame_bo_qua`, chỉ với file video); nếu chạy `evaluate.py --true-speed` thì có thêm sai số so với tốc độ thật |
 
 Một lần đổi thông số chỉ được ghi khi giá trị đã **yên khoảng 1 giây**, nên kéo thanh trượt liên tục chỉ sinh một bản ghi (giá trị cuối), và đổi rồi quay về giá trị cũ thì không ghi gì. File được ghi qua file tạm rồi đổi tên, nên luôn là JSON hợp lệ dù chương trình bị tắt giữa chừng (lúc đó `ket_thuc` là `null`). Nhờ file này, mỗi kết quả đều truy lại được là chạy với hệ số nào.
 
@@ -221,7 +222,7 @@ Hệ số hiệu chỉnh chỉnh trên giao diện. Giá trị mặc định và
 | `DEFAULT_HFOV_DEG`, `DEFAULT_PITCH_DEG`, `DEFAULT_HEIGHT_M`, `DEFAULT_K` | 65, 10, 7, 1 | Giá trị ban đầu của các hệ số |
 | `DEFAULT_ZONE_TOP_PCT`, `DEFAULT_ZONE_BOTTOM_PCT` | 40, 8 | Vùng đo ban đầu |
 | `VEHICLE_WIDTH_M` | 0,71 / 1,74 / 2,45 / 2,0 | Bề rộng thật: xe máy / ô tô / bus / tải |
-| `MIN_SAMPLES`, `MIN_SPAN_S` | 8, 0,5 | Tối thiểu mẫu và thời gian trong vùng đo để chốt kết quả |
+| `MIN_SAMPLES`, `MIN_SPAN_S` | 6, 0,5 | Tối thiểu mẫu và thời gian trong vùng đo để chốt kết quả |
 | `MAX_GAP_S` | 1,0 | Mất dấu xe lâu hơn mức này thì bỏ mẫu cũ, đo lại |
 | `STALE_AFTER_S` | 3,0 | Xe vắng mặt quá lâu thì chốt (nếu đủ mẫu) và xóa trạng thái |
 | `STOP_KMH`, `MAX_VALID_KMH` | 2, 120 | Dưới mức đầu coi là xe đứng; trên mức sau là không hợp lệ |
@@ -229,7 +230,9 @@ Hệ số hiệu chỉnh chỉnh trên giao diện. Giá trị mặc định và
 | `TRAFFIC_THRESHOLDS` | (15, 30) | Ngưỡng km/h: dưới 15 là kẹt, dưới 30 là đông |
 | `DETECT_CONF`, `AGNOSTIC_NMS` | 0,15, True | Ngưỡng tin cậy của YOLO; mỗi xe chỉ giữ một khung |
 | `PROCESS_WIDTH` | 960 | Thu nhỏ khung hình về chiều rộng này trước khi xử lý |
-| `MAX_FRAME_SKIP` | 0 | Số frame tối đa bỏ qua khi xử lý không kịp (0 = không bỏ, tracker không mất ID; máy yếu chạy chậm hơn thực tế nhưng tốc độ đo vẫn đúng) |
+| `SMOOTH_PLAYBACK_DEFAULT`, `SMOOTH_MAX_FRAME_SKIP` | True, 5 | Công tắc "Chạy mượt" ban đầu; số frame tối đa bỏ qua mỗi vòng khi xử lý không kịp |
+| `MAX_FRAME_SKIP` | 0 | Số frame bỏ qua ở chế độ chính xác (0 = không bỏ; video chạy chậm hơn thực tế nếu máy không kịp, tốc độ đo vẫn đúng) |
+| `USE_HALF_PRECISION` | True | Dùng FP16 khi có GPU NVIDIA để nhận diện nhanh hơn; tự quay về FP32 nếu máy không hỗ trợ |
 | `IP_DEFAULT_PORT`, `IP_DEFAULT_PATH` | 8080, `/video` | Mặc định khi gõ IP rút gọn |
 | `LOOP_VIDEO_FILES` | False | True = video file tự phát lại từ đầu |
 
