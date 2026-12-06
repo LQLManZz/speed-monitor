@@ -42,13 +42,24 @@ class Detector:
         names = getattr(self.model, "names", None) or config.CLASS_NAMES
         self.names = {int(k): str(v).strip().lower() for k, v in dict(names).items()}
         print("[Detector] Các lớp của model:", self.names)
-        missing = sorted({n for n in self.names.values()} - set(config.VEHICLE_WIDTH_M))
+        missing = sorted({n for n in self.names.values()} - set(config.CLASS_COLORS))
         if missing:
-            print(f"[Detector] CẢNH BÁO: lớp {missing} không có trong config.VEHICLE_WIDTH_M "
-                  "-> Mức 2 sẽ không tính được cho các lớp này")
+            print(f"[Detector] Lưu ý: lớp {missing} chưa có màu trong config.CLASS_COLORS "
+                  "(vẫn đo bình thường, khung sẽ vẽ màu mặc định)")
 
-        self.model.predict(np.zeros((640, 640, 3), dtype=np.uint8),
-                           device=self.device, verbose=False)
+        # FP16 chỉ dùng trên GPU NVIDIA; nếu máy không hỗ trợ thì tự quay về FP32
+        self.half = bool(config.USE_HALF_PRECISION and self.device.startswith("cuda"))
+        warmup = np.zeros((640, 640, 3), dtype=np.uint8)
+        try:
+            self.model.predict(warmup, device=self.device, half=self.half, verbose=False)
+        except Exception as exc:
+            if not self.half:
+                raise
+            print(f"[Detector] Không dùng được FP16 ({exc}); chuyển sang FP32")
+            self.half = False
+            self.model.predict(warmup, device=self.device, half=False, verbose=False)
+        if self.half:
+            self.device_text += ", FP16"
         self.reset()
 
     def reset(self):
@@ -60,7 +71,7 @@ class Detector:
         results = self.model.track(
             frame, persist=not self._fresh_tracker, tracker=config.TRACKER_TYPE,
             conf=config.DETECT_CONF, agnostic_nms=config.AGNOSTIC_NMS,
-            device=self.device, verbose=False)
+            device=self.device, half=self.half, verbose=False)
         self._fresh_tracker = False
 
         boxes = results[0].boxes

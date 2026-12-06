@@ -22,6 +22,10 @@ def draw_zone(frame, zone_rows, horizon_row, pitch_deg, ground_range):
             cv2.line(frame, (x, y), (min(x + 12, w), y), HORIZON_COLOR, 2)
         cv2.putText(frame, f"CHAN TROI (goc cui {pitch_deg:.1f} do)", (10, max(y - 6, 14)),
                     FONT, 0.5, HORIZON_COLOR, 1)
+    elif horizon_row is not None:
+        where = "tren" if horizon_row < 0 else "duoi"
+        cv2.putText(frame, f"CHAN TROI nam ngoai khung hinh ({where}), goc cui {pitch_deg:.1f} do",
+                    (10, 96), FONT, 0.45, HORIZON_COLOR, 1)
     if zone_rows is None:
         return
     top, bottom = int(zone_rows[0]), int(zone_rows[1])
