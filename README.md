@@ -71,7 +71,7 @@ speed_monitor/
 ```powershell
 pip install -r requirements.txt
 # GPU NVIDIA: cài thêm PyTorch bản CUDA
-pip install torch torchvision --extra-index-url https://download.pytorch.org/whl/cu121
+pip install torch torchvision --extra-index-url https://download.pytorch.org/whl/cu124
 ```
 
 Chép `best.pt` vào `weights/` và video của bạn vào `video/`. Khi chạy, terminal in dòng `[Detector] Các lớp của model: {...}`; tên lớp nên là `car`, `motorbike`, `bus`, `truck` để khớp bảng bề rộng xe.
