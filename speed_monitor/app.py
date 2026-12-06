@@ -117,6 +117,12 @@ class App(ctk.CTk):
         self.button = ctk.CTkButton(box, text="Start", width=90, command=self._toggle)
         self.button.grid(row=1, column=1, padx=4)
 
+        self.smooth_switch = ctk.CTkSwitch(box, text="Chạy mượt (bỏ frame khi máy xử lý chậm)",
+                                           command=self._on_smooth)
+        if self.worker.smooth_playback:
+            self.smooth_switch.select()
+        self.smooth_switch.grid(row=2, column=0, columnspan=2, sticky="w", padx=6, pady=(8, 0))
+
     def _build_video(self):
         box = tk.Frame(self, bg="black")
         box.grid(row=0, column=1, sticky="nsew", padx=(4, 10), pady=10)
@@ -431,6 +437,9 @@ class App(ctk.CTk):
         self.sample_menu.set(SAMPLE_PLACEHOLDER)
         self._autoload_for_source(name)
 
+    def _on_smooth(self):
+        self.worker.smooth_playback = bool(self.smooth_switch.get())
+
     def _toggle(self):
         if self.worker.is_active:
             self.worker.stop()
@@ -483,6 +492,15 @@ class App(ctk.CTk):
         st = self.worker.status
         if st.state == "running":
             text = f"Đang chạy · {st.fps:.0f} FPS · xe trong khung: {st.active}"
+            if st.is_file and st.source_fps:
+                text = (f"Đang chạy · {st.fps:.0f} FPS (video gốc {st.source_fps:.0f} FPS) · "
+                        f"xe trong khung: {st.active}")
+                if self.worker.smooth_playback:
+                    if st.skipped:
+                        text += f"\nĐã bỏ {st.skipped} frame để chạy đúng tốc độ thực"
+                elif st.fps < 0.9 * st.source_fps:
+                    text += ("\nMáy xử lý chậm hơn video nên video chạy chậm hơn thực tế. "
+                             "Bật \"Chạy mượt\" để chạy đúng tốc độ.")
         elif st.state == "error":
             text = f"Lỗi: {st.message}"
         else:

@@ -27,6 +27,9 @@ class WorkerStatus:
     recent: list = field(default_factory=list)      # các SpeedRecord gần nhất
     lost: dict = field(default_factory=dict)        # {loại xe: {lý do: số xe}} chưa đo xong
     flow: dict = None                               # {n, mean, state}: tốc độ dòng xe
+    is_file: bool = False                           # nguồn là file video (không phải camera)
+    source_fps: float = 0.0                         # FPS gốc của file video
+    skipped: int = 0                                # số frame đã bỏ qua (chế độ mượt)
     info: dict = field(default_factory=dict)        # H đang dùng, vùng đo, đường chân trời
     csv_path: str = ""
 
@@ -37,6 +40,8 @@ class CameraWorker:
         self.status = WorkerStatus()
         self.params = (params or CalibParams()).clamped()    # hệ số hiệu chỉnh, giao diện cập nhật bất cứ lúc nào
         self.preset_name = ""                                 # tên bộ hệ số đang dùng (ghi vào CSV)
+        self.smooth_playback = config.SMOOTH_PLAYBACK_DEFAULT  # True: bỏ frame khi xử lý chậm để video chạy đúng tốc độ
+        self._is_file, self._source_fps, self._skipped = False, 0.0, 0
         self.device_text = ""         # GPU hay CPU đang dùng (hiện trên giao diện)
 
         self.latest_frame = None      # ảnh RGB để giao diện hiển thị
@@ -87,6 +92,7 @@ class CameraWorker:
             recent=list(stats.recent) if stats else [],
             lost={k: dict(v) for k, v in stats.lost.items()} if stats else {},
             flow=stats.flow() if stats else None,
+            is_file=self._is_file, source_fps=self._source_fps, skipped=self._skipped,
             info=self.pipeline.info() if self.pipeline else {},
             csv_path=str(self._recorder.path) if self._recorder else "")
 
@@ -95,16 +101,21 @@ class CameraWorker:
         self.latest_frame = cv2.cvtColor(disp, cv2.COLOR_BGR2RGB)
         self.frame_id += 1
 
+    def _max_skip(self):
+        return config.SMOOTH_MAX_FRAME_SKIP if self.smooth_playback else config.MAX_FRAME_SKIP
+
     @staticmethod
-    def _sync_playback(stream, t0):
-        """Phát file đúng tốc độ gốc: chạy nhanh thì chờ; xử lý chậm thì bỏ bớt frame
-        (tối đa config.MAX_FRAME_SKIP, mặc định 0 = không bỏ frame nào để tracker không mất ID).
+    def _sync_playback(stream, t0, max_skip):
+        """Phát file đúng tốc độ gốc: chạy nhanh thì chờ; xử lý chậm thì bỏ bớt tối đa max_skip frame
+        (max_skip = 0: không bỏ frame nào, video chạy chậm hơn thực tế nếu máy không kịp).
         Mốc thời gian tính theo số frame đã đọc nên tốc độ đo vẫn đúng."""
         target = (time.monotonic() - t0) * stream.fps
         if stream.frames_read > target:
             time.sleep(min((stream.frames_read - target) / stream.fps, 0.1))
-        elif config.MAX_FRAME_SKIP > 0:
-            stream.skip(min(int(target - stream.frames_read), config.MAX_FRAME_SKIP))
+        elif max_skip > 0:
+            n = min(int(target - stream.frames_read), max_skip)
+            if n > 0:
+                stream.skip(n)
 
     def _run(self, source_text):
         stream = None
@@ -122,14 +133,17 @@ class CameraWorker:
             self.pipeline.reset()
             session = SessionLog(self._recorder.path.with_suffix(".json"), source=source_key(source_text),
                                  csv_name=self._recorder.path.name, preset_name=self.preset_name,
-                                 params=self.params)
+                                 params=self.params,
+                                 extra={"che_do_phat": "muot" if self.smooth_playback else "chinh_xac"})
 
             stream = VideoStream(resolve_source(source_text))
+            self._is_file, self._source_fps, self._skipped = bool(stream.is_file), float(stream.fps or 0.0), 0
+            processed = 0
             t0, fps_ema, last = time.monotonic(), 0.0, time.monotonic()
 
             while not self._stop.is_set():
                 if stream.is_file:
-                    self._sync_playback(stream, t0)
+                    self._sync_playback(stream, t0, self._max_skip())
 
                 ok, frame, t = stream.read()
                 if not ok:
@@ -146,6 +160,9 @@ class CameraWorker:
                 session.observe(self.params, self.preset_name, t)
                 video_t = t
                 annotated, _ = self.pipeline.process(frame, t)
+                processed += 1
+                if stream.is_file:
+                    self._skipped = max(0, stream.frames_read - processed)
 
                 now = time.monotonic()
                 dt = now - last
@@ -166,7 +183,10 @@ class CameraWorker:
         finally:
             if session is not None:
                 try:
-                    session.finish(build_summary(self.pipeline), status, video_t)
+                    summary = build_summary(self.pipeline)
+                    if self._is_file:
+                        summary["frame_bo_qua"] = self._skipped
+                    session.finish(summary, status, video_t)
                 except Exception:                      # ghi log phụ không được làm hỏng việc dọn dẹp
                     traceback.print_exc()
             if stream is not None:

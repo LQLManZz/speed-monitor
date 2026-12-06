@@ -23,8 +23,6 @@ demo/
 *.engine
 best.pt
 model/
-weights/
-!Quang-Long/weights/
 !Quang-Long/weights/yolo26s_1280.pt
 
 # Local references & scratch notes
