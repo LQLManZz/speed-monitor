@@ -1,12 +1,13 @@
 # =====================================================================
 # CHẠY APP SPEED-MONITOR VỚI DETECTOR + TRACKER CỦA QUANG-LONG (YOLO26s + BoT-SORT + lọc box)
-# Không sửa code speed_monitor: chỉ thay lớp Detector bằng BoTrackXe (Quang-Long/src/tracking_xe.py)
+# Không sửa code nội bộ speed_monitor/: chỉ thay lớp Detector bằng BoTrackXe (Quang-Long/src/tracking_xe.py)
 # hoặc đọc sẵn tracks.csv (--tracks-csv) để test không cần GPU.
 #
-# Cách chạy (từ thư mục gốc dự án):
-#   python Quang-Long/src/chay_speed_monitor.py --model weights/yolo26s_1280.pt
-#   python Quang-Long/src/chay_speed_monitor.py --model weights/yolo26s_1280.pt --source test1.mp4 --true-speed 40
-#   python Quang-Long/src/chay_speed_monitor.py --tracks-csv tracks.csv --source test1.mp4 --true-speed 40
+# Có thể chạy trực tiếp qua main.py / evaluate.py với cờ --detector yolo26:
+#   python main.py --detector yolo26
+#   python evaluate.py --detector yolo26 --source test1.mp4 --true-speed 40
+# Hoặc chạy trực tiếp script này:
+#   python Quang-Long/src/chay_speed_monitor.py --source test1.mp4 --true-speed 40
 # =====================================================================
 import argparse
 import csv
@@ -30,6 +31,7 @@ duoiVideo = {".mp4", ".avi", ".mov", ".mkv"}
 doiTenLop = {"motorcycle": "motorbike"}        # tên lớp model -> tên speed-monitor dùng để tra bề rộng xe
 beRongThem = {"bicycle": 0.6}                  # speed-monitor chưa có bề rộng xe đạp (mét)
 xuLyNguyenAnh = True                           # True: không thu nhỏ về 960 px như speed-monitor (detector train @1280)
+_ORIG_VIDEO_STREAM = None                      # lưu lớp VideoStream gốc để caiDatDetector gọi nhiều lần vẫn an toàn
 
 
 def taoParser():
@@ -42,7 +44,7 @@ def taoParser():
     thamSo.add_argument("--du-an", default=None,
                         help="thư mục dự án trên Drive nếu dùng dữ liệu Drive (không bắt buộc)")
     thamSo.add_argument("--model", default=None,
-                        help="file model .pt / .engine (mặc định tìm trong model/, weights/, hoặc Drive)")
+                        help="file model .pt / .engine (mặc định tìm trong model/, weights/, Quang-Long/weights/, hoặc Drive)")
     thamSo.add_argument("--tracker", default=None,
                         help="file cấu hình tracker YAML (mặc định Quang-Long/config/tracker_chon.yaml)")
     thamSo.add_argument("--vung-duong", default=None,
@@ -64,6 +66,7 @@ def timModel(chiDinh, thuMucGocDuAn=thuMucGoc, thuMucDuAn=None):
         thuMucGocDuAn / "model" / "yolo26s_736x1280_fp16.engine",
         thuMucGocDuAn / "model" / "yolo26s_1280.pt",
         thuMucGocDuAn / "weights" / "yolo26s_1280.pt",
+        thuMucGocDuAn / "Quang-Long" / "weights" / "yolo26s_1280.pt",
     ]
     if thuMucDuAn is not None:
         ungVien.append(Path(thuMucDuAn) / "model" / "yolo26s_1280.pt")
@@ -72,7 +75,7 @@ def timModel(chiDinh, thuMucGocDuAn=thuMucGoc, thuMucDuAn=None):
             return p
     raise FileNotFoundError(
         "Chưa tìm thấy model YOLO26s (.pt / .engine).\n"
-        "-> Đặt yolo26s_1280.pt vào weights/ hoặc model/, hoặc truyền --model <đường dẫn file .pt>"
+        "-> Đặt yolo26s_1280.pt vào Quang-Long/weights/ hoặc weights/, hoặc truyền --model <đường dẫn file .pt>"
     )
 
 
@@ -167,6 +170,174 @@ def taoDetectorTracksCsv(fileCsv, processor_mod):
     return DetectorTracksCsv
 
 
+def caiDatDetector(model=None, tracker=None, vung_duong=None, tracks_csv=None,
+                   thiet_bi=None, du_an=None, kich_thuoc_anh="1280", thay=None):
+    """Cài BoTrackXe (hoặc DetectorTracksCsv) làm detector cho speed_monitor trước khi chạy App/evaluate."""
+    global _ORIG_VIDEO_STREAM
+    if not (thuMucSpeedMonitor / "speed_monitor").is_dir():
+        sys.exit("Chưa có thư mục speed_monitor tại " + str(thuMucSpeedMonitor))
+    if str(thuMucSpeedMonitor) not in sys.path:
+        sys.path.insert(0, str(thuMucSpeedMonitor))
+    if str(thuMucSrc) not in sys.path:
+        sys.path.insert(0, str(thuMucSrc))
+
+    thayCaiDat = {}
+    for cap in (thay or []):
+        khoa, _, giaTri = cap.partition("=")
+        thayCaiDat[khoa] = yaml.safe_load(giaTri)      # "0.45" -> 0.45, "true" -> True
+
+    chiDinhDuAn = du_an is not None
+    thuMucDuAn = Path(du_an) if chiDinhDuAn else (duAnMacDinh if duAnMacDinh.exists() else None)
+
+    from speed_monitor import config as cauHinhSM
+    from speed_monitor import processor
+    from speed_monitor import video_source
+
+    if _ORIG_VIDEO_STREAM is None:
+        _ORIG_VIDEO_STREAM = video_source.VideoStream
+
+    cauHinhSM.VIDEO_DIR = chonThuMucVideo(cauHinhSM.VIDEO_DIR, thuMucDuAn, chiDinhDuAn)
+    cauHinhSM.VEHICLE_WIDTH_M.update(beRongThem)
+    if xuLyNguyenAnh:
+        cauHinhSM.PROCESS_WIDTH = 100000
+    if thiet_bi:
+        cauHinhSM.DEVICE = thiet_bi
+
+    if tracks_csv:
+        fileCsv = Path(tracks_csv)
+        if not fileCsv.exists():
+            sys.exit(f"Không thấy file tracks CSV: {fileCsv}")
+        processor.Detector = taoDetectorTracksCsv(fileCsv, processor)
+        video_source.VideoStream = _ORIG_VIDEO_STREAM
+        return
+
+    try:
+        fileModel = timModel(model, thuMucGoc, thuMucDuAn)
+        fileTrackerChon = timTracker(tracker, thuMucModule, thuMucDuAn)
+    except FileNotFoundError as loi:
+        sys.exit(str(loi))
+
+    dsThuMucVung = dsThuMucVungMacDinh(thuMucModule, thuMucDuAn)
+    if vung_duong and not Path(vung_duong).exists():
+        sys.exit(f"Không thấy file vùng mặt đường: {vung_duong}")
+
+    from tracking_xe import BoTrackXe
+
+    detectorDangChay = []
+
+    class DetectorXe:
+        # giả làm processor.Detector của speed-monitor: cùng tên hàm detect / reset, trả list processor.Detection
+        def __init__(self):
+            self.boTrack = BoTrackXe(fileModel, fileTrackerChon, thietBi=cauHinhSM.DEVICE,
+                                     kichThuocAnh=kich_thuoc_anh, thayCaiDat=thayCaiDat)
+            self.device = self.boTrack.thietBi
+            self.device_text = ("GPU " if self.device.startswith("cuda") else "CPU ") + "| " + fileModel.name + " + " \
+                + self.boTrack.caiDat["tracker_type"] + (" + lọc box" if self.boTrack.coLoc else "")
+            print("[DetectorXe]", self.device_text, "| lớp:", self.boTrack.tenLop)
+            self.detSan = None
+            detectorDangChay[:] = [self]
+
+        def reset(self):
+            self.boTrack.reset()
+
+        def datNguon(self, nguon):
+            vung, fileVung = timVungDuong(nguon, dsThuMucVung, vung_duong)
+            self.boTrack.datVungDuong(vung)
+            print("[DetectorXe] vùng mặt đường:", fileVung if fileVung else "cả khung hình")
+
+        def detect(self, frame):
+            dsXe = []
+            detTho = self.detSan[1] if self.detSan is not None and self.detSan[0] is frame else None
+            for x1, y1, x2, y2, idTrack, _diem, tenLop in self.boTrack.capNhat(frame, detTho):
+                dsXe.append(processor.Detection(idTrack, doiTenLop.get(tenLop, tenLop),
+                                                (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1))
+            return dsXe
+
+    class VideoStreamBaoNguon(_ORIG_VIDEO_STREAM):
+        # VideoStream của speed-monitor + nạp vùng mặt đường + đọc/detect trước ở luồng phụ cho video file
+        soFrameDocTruoc = 8
+
+        def __init__(self, source):
+            super().__init__(source)
+            for detector in detectorDangChay:
+                detector.datNguon(source)
+            self.hangDoi = None
+            self.hetVideo = False
+            if self.is_file:
+                self.batDocTruoc()
+
+        def batDocTruoc(self):
+            self.hangDoi = queue.Queue(maxsize=self.soFrameDocTruoc)
+            self.dungDoc = threading.Event()
+            self.luongDoc = threading.Thread(target=self.docLienTuc, daemon=True)
+            self.luongDoc.start()
+
+        def docLienTuc(self):
+            while not self.dungDoc.is_set():
+                docDuoc, frame = self.cap.read()
+                detTho = None
+                if docDuoc and detectorDangChay:
+                    detTho = detectorDangChay[0].boTrack.detectTho(frame)
+                while not self.dungDoc.is_set():
+                    try:
+                        self.hangDoi.put((docDuoc, frame, detTho), timeout=0.1)
+                        break
+                    except queue.Full:
+                        continue
+                if not docDuoc:
+                    break
+
+        def tatDocTruoc(self):
+            if self.hangDoi is not None:
+                self.dungDoc.set()
+                self.luongDoc.join(timeout=2)
+                self.hangDoi = None
+
+        def read(self):
+            if self.hangDoi is None:
+                return super().read()
+            if self.hetVideo:
+                return False, None, 0.0
+            docDuoc, frame, detTho = self.hangDoi.get()
+            if not docDuoc:
+                self.hetVideo = True
+                return False, None, 0.0
+            for detector in detectorDangChay:
+                detector.detSan = (frame, detTho)
+            self.frames_read += 1
+            return True, frame, (self.frames_read - 1) / self.fps
+
+        def skip(self, n):
+            if self.hangDoi is None:
+                return super().skip(n)
+            daBo = 0
+            for _ in range(max(0, n)):
+                if self.hetVideo:
+                    break
+                docDuoc, _frame, _det = self.hangDoi.get()
+                if not docDuoc:
+                    self.hetVideo = True
+                    break
+                self.frames_read += 1
+                daBo += 1
+            return daBo
+
+        def restart(self):
+            coDocTruoc = self.hangDoi is not None
+            self.tatDocTruoc()
+            super().restart()
+            self.hetVideo = False
+            if coDocTruoc:
+                self.batDocTruoc()
+
+        def release(self):
+            self.tatDocTruoc()
+            super().release()
+
+    processor.Detector = DetectorXe
+    video_source.VideoStream = VideoStreamBaoNguon
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     thamSo = taoParser()
@@ -186,159 +357,16 @@ def main(argv=None):
         return
 
     thamSoRieng, conLai = thamSo.parse_known_args(argv)
-    thayCaiDat = {}
-    for cap in thamSoRieng.thay:
-        khoa, _, giaTri = cap.partition("=")
-        thayCaiDat[khoa] = yaml.safe_load(giaTri)      # "0.45" -> 0.45, "true" -> True
-
-    chiDinhDuAn = thamSoRieng.du_an is not None
-    thuMucDuAn = Path(thamSoRieng.du_an) if chiDinhDuAn else (duAnMacDinh if duAnMacDinh.exists() else None)
-
-    from speed_monitor import config as cauHinhSM
-    from speed_monitor import processor
-    from speed_monitor import video_source
-
-    cauHinhSM.VIDEO_DIR = chonThuMucVideo(cauHinhSM.VIDEO_DIR, thuMucDuAn, chiDinhDuAn)
-    cauHinhSM.VEHICLE_WIDTH_M.update(beRongThem)
-    if xuLyNguyenAnh:
-        cauHinhSM.PROCESS_WIDTH = 100000
-    if thamSoRieng.thiet_bi:
-        cauHinhSM.DEVICE = thamSoRieng.thiet_bi
-
-    if thamSoRieng.tracks_csv:
-        fileCsv = Path(thamSoRieng.tracks_csv)
-        if not fileCsv.exists():
-            sys.exit(f"Không thấy file tracks CSV: {fileCsv}")
-        processor.Detector = taoDetectorTracksCsv(fileCsv, processor)
-    else:
-        try:
-            fileModel = timModel(thamSoRieng.model, thuMucGoc, thuMucDuAn)
-            fileTrackerChon = timTracker(thamSoRieng.tracker, thuMucModule, thuMucDuAn)
-        except FileNotFoundError as loi:
-            sys.exit(str(loi))
-
-        dsThuMucVung = dsThuMucVungMacDinh(thuMucModule, thuMucDuAn)
-        fileVungChiDinh = thamSoRieng.vung_duong
-        if fileVungChiDinh and not Path(fileVungChiDinh).exists():
-            sys.exit(f"Không thấy file vùng mặt đường: {fileVungChiDinh}")
-
-        from tracking_xe import BoTrackXe
-
-        detectorDangChay = []
-
-        class DetectorXe:
-            # giả làm processor.Detector của speed-monitor: cùng tên hàm detect / reset, trả list processor.Detection
-            def __init__(self):
-                self.boTrack = BoTrackXe(fileModel, fileTrackerChon, thietBi=cauHinhSM.DEVICE,
-                                         kichThuocAnh=thamSoRieng.kich_thuoc_anh, thayCaiDat=thayCaiDat)
-                self.device = self.boTrack.thietBi
-                self.device_text = ("GPU " if self.device.startswith("cuda") else "CPU ") + "| " + fileModel.name + " + " \
-                    + self.boTrack.caiDat["tracker_type"] + (" + lọc box" if self.boTrack.coLoc else "")
-                print("[DetectorXe]", self.device_text, "| lớp:", self.boTrack.tenLop)
-                self.detSan = None
-                detectorDangChay[:] = [self]
-
-            def reset(self):
-                self.boTrack.reset()
-
-            def datNguon(self, nguon):
-                vung, fileVung = timVungDuong(nguon, dsThuMucVung, fileVungChiDinh)
-                self.boTrack.datVungDuong(vung)
-                print("[DetectorXe] vùng mặt đường:", fileVung if fileVung else "cả khung hình")
-
-            def detect(self, frame):
-                dsXe = []
-                detTho = self.detSan[1] if self.detSan is not None and self.detSan[0] is frame else None
-                for x1, y1, x2, y2, idTrack, _diem, tenLop in self.boTrack.capNhat(frame, detTho):
-                    dsXe.append(processor.Detection(idTrack, doiTenLop.get(tenLop, tenLop),
-                                                    (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1))
-                return dsXe
-
-        class VideoStreamBaoNguon(video_source.VideoStream):
-            # VideoStream của speed-monitor + nạp vùng mặt đường + đọc/detect trước ở luồng phụ cho video file
-            soFrameDocTruoc = 8
-
-            def __init__(self, source):
-                super().__init__(source)
-                for detector in detectorDangChay:
-                    detector.datNguon(source)
-                self.hangDoi = None
-                self.hetVideo = False
-                if self.is_file:
-                    self.batDocTruoc()
-
-            def batDocTruoc(self):
-                self.hangDoi = queue.Queue(maxsize=self.soFrameDocTruoc)
-                self.dungDoc = threading.Event()
-                self.luongDoc = threading.Thread(target=self.docLienTuc, daemon=True)
-                self.luongDoc.start()
-
-            def docLienTuc(self):
-                while not self.dungDoc.is_set():
-                    docDuoc, frame = self.cap.read()
-                    detTho = None
-                    if docDuoc and detectorDangChay:
-                        detTho = detectorDangChay[0].boTrack.detectTho(frame)
-                    while not self.dungDoc.is_set():
-                        try:
-                            self.hangDoi.put((docDuoc, frame, detTho), timeout=0.1)
-                            break
-                        except queue.Full:
-                            continue
-                    if not docDuoc:
-                        break
-
-            def tatDocTruoc(self):
-                if self.hangDoi is not None:
-                    self.dungDoc.set()
-                    self.luongDoc.join(timeout=2)
-                    self.hangDoi = None
-
-            def read(self):
-                if self.hangDoi is None:
-                    return super().read()
-                if self.hetVideo:
-                    return False, None, 0.0
-                docDuoc, frame, detTho = self.hangDoi.get()
-                if not docDuoc:
-                    self.hetVideo = True
-                    return False, None, 0.0
-                for detector in detectorDangChay:
-                    detector.detSan = (frame, detTho)
-                self.frames_read += 1
-                return True, frame, (self.frames_read - 1) / self.fps
-
-            def skip(self, n):
-                if self.hangDoi is None:
-                    return super().skip(n)
-                daBo = 0
-                for _ in range(max(0, n)):
-                    if self.hetVideo:
-                        break
-                    docDuoc, _frame, _det = self.hangDoi.get()
-                    if not docDuoc:
-                        self.hetVideo = True
-                        break
-                    self.frames_read += 1
-                    daBo += 1
-                return daBo
-
-            def restart(self):
-                coDocTruoc = self.hangDoi is not None
-                self.tatDocTruoc()
-                super().restart()
-                self.hetVideo = False
-                if coDocTruoc:
-                    self.batDocTruoc()
-
-            def release(self):
-                self.tatDocTruoc()
-                super().release()
-
-        # SpeedPipeline nạp Detector bằng "from .processor import Detector" lúc tạo -> thay ở đây là đủ
-        processor.Detector = DetectorXe
-        # camera_worker / evaluate.py "from ...video_source import VideoStream" lúc import -> phải thay TRƯỚC khi import
-        video_source.VideoStream = VideoStreamBaoNguon
+    caiDatDetector(
+        model=thamSoRieng.model,
+        tracker=thamSoRieng.tracker,
+        vung_duong=thamSoRieng.vung_duong,
+        tracks_csv=thamSoRieng.tracks_csv,
+        thiet_bi=thamSoRieng.thiet_bi,
+        du_an=thamSoRieng.du_an,
+        kich_thuoc_anh=thamSoRieng.kich_thuoc_anh,
+        thay=thamSoRieng.thay,
+    )
 
     if any(a in ("--source", "--list-presets") or a.startswith("--source=") for a in conLai):
         import evaluate

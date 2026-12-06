@@ -33,8 +33,14 @@ class BridgeConfigTest(unittest.TestCase):
         self.assertTrue(cfg["noi_track"])
 
     def test_model_resolution_prefers_local_without_drive(self):
+        self.assertTrue((REPO_ROOT / "Quang-Long" / "weights" / "yolo26s_1280.pt").exists())
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            bundled_pt = root / "Quang-Long" / "weights" / "yolo26s_1280.pt"
+            bundled_pt.parent.mkdir(parents=True)
+            bundled_pt.write_bytes(b"bundled")
+            self.assertEqual(bridge.timModel(None, thuMucGocDuAn=root, thuMucDuAn=None), bundled_pt)
+
             weights_pt = root / "weights" / "yolo26s_1280.pt"
             weights_pt.parent.mkdir(parents=True)
             weights_pt.write_bytes(b"pt")
@@ -44,6 +50,17 @@ class BridgeConfigTest(unittest.TestCase):
             model_pt.parent.mkdir(parents=True)
             model_pt.write_bytes(b"pt2")
             self.assertEqual(bridge.timModel(None, thuMucGocDuAn=root, thuMucDuAn=None), model_pt)
+
+    def test_main_and_evaluate_accept_detector_yolo26_flag(self):
+        import evaluate
+        import main as app_main
+
+        self.assertEqual(app_main.parse_args([]).detector, "default")
+        self.assertEqual(app_main.parse_args(["--detector", "yolo26"]).detector, "yolo26")
+        args = evaluate.parse_args(["--detector", "yolo26", "--source", "test1.mp4", "--true-speed", "40"])
+        self.assertEqual(args.detector, "yolo26")
+        self.assertEqual(args.source, "test1.mp4")
+        self.assertEqual(args.true_speed, 40.0)
 
     def test_video_dir_keeps_local_folder_when_drive_absent_or_local_has_videos(self):
         with tempfile.TemporaryDirectory() as tmp:
