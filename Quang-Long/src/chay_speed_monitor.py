@@ -64,18 +64,18 @@ def timModel(chiDinh, thuMucGocDuAn=thuMucGoc, thuMucDuAn=None):
         return p
     ungVien = [
         thuMucGocDuAn / "model" / "yolo26s_736x1280_fp16.engine",
-        thuMucGocDuAn / "model" / "yolo26s_1280.pt",
-        thuMucGocDuAn / "weights" / "yolo26s_1280.pt",
-        thuMucGocDuAn / "Quang-Long" / "weights" / "yolo26s_1280.pt",
+        thuMucGocDuAn / "model" / "best1.pt",
+        thuMucGocDuAn / "weights" / "best1.pt",
     ]
     if thuMucDuAn is not None:
+        ungVien.append(Path(thuMucDuAn) / "model" / "best1.pt")
         ungVien.append(Path(thuMucDuAn) / "model" / "yolo26s_1280.pt")
     for p in ungVien:
         if p.exists():
             return p
     raise FileNotFoundError(
         "Chưa tìm thấy model YOLO26s (.pt / .engine).\n"
-        "-> Đặt yolo26s_1280.pt vào Quang-Long/weights/ hoặc weights/, hoặc truyền --model <đường dẫn file .pt>"
+        "-> Đặt best1.pt vào weights/ hoặc model/, hoặc truyền --model <đường dẫn file .pt>"
     )
 
 

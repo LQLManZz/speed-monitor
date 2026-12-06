@@ -33,20 +33,15 @@ class BridgeConfigTest(unittest.TestCase):
         self.assertTrue(cfg["noi_track"])
 
     def test_model_resolution_prefers_local_without_drive(self):
-        self.assertTrue((REPO_ROOT / "Quang-Long" / "weights" / "yolo26s_1280.pt").exists())
+        self.assertTrue((REPO_ROOT / "weights" / "best1.pt").exists())
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bundled_pt = root / "Quang-Long" / "weights" / "yolo26s_1280.pt"
-            bundled_pt.parent.mkdir(parents=True)
-            bundled_pt.write_bytes(b"bundled")
-            self.assertEqual(bridge.timModel(None, thuMucGocDuAn=root, thuMucDuAn=None), bundled_pt)
-
-            weights_pt = root / "weights" / "yolo26s_1280.pt"
+            weights_pt = root / "weights" / "best1.pt"
             weights_pt.parent.mkdir(parents=True)
             weights_pt.write_bytes(b"pt")
             self.assertEqual(bridge.timModel(None, thuMucGocDuAn=root, thuMucDuAn=None), weights_pt)
 
-            model_pt = root / "model" / "yolo26s_1280.pt"
+            model_pt = root / "model" / "best1.pt"
             model_pt.parent.mkdir(parents=True)
             model_pt.write_bytes(b"pt2")
             self.assertEqual(bridge.timModel(None, thuMucGocDuAn=root, thuMucDuAn=None), model_pt)

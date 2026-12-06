@@ -3,7 +3,7 @@
 # Chạy cả 2 trên cùng video / preset / hệ số và in bảng so sánh kết quả từ file JSON + CSV sinh ra.
 #
 # Ví dụ:
-#   python Quang-Long/src/so_sanh_model.py --source test1.mp4 --true-speed 40 --model weights/yolo26s_1280.pt
+#   python Quang-Long/src/so_sanh_model.py --source test1.mp4 --true-speed 40 --model weights/best1.pt
 #   python Quang-Long/src/so_sanh_model.py --source test1.mp4 --preset "video2( H = 7m )" --tracks-csv tracks.csv --no-video
 #   python Quang-Long/src/so_sanh_model.py --file logs/.../speed_goc.json logs/.../speed_moi.json
 # =====================================================================
