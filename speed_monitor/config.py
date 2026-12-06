@@ -53,6 +53,7 @@ TRACKER_TYPE = "bytetrack.yaml"
 DETECT_CONF = 0.15
 CONFIDENCE_THRESHOLD = DETECT_CONF   # tên cũ, giữ để mã cũ không lỗi
 AGNOSTIC_NMS = True                  # một xe chỉ giữ một khung (tránh car + truck chồng nhau)
+USE_HALF_PRECISION = True            # FP16 khi có GPU NVIDIA: nhận diện nhanh hơn; tự quay về FP32 nếu máy không hỗ trợ
 PROCESS_WIDTH = 960              # khung hình được thu nhỏ về chiều rộng này trước khi xử lý
 
 # ==============================================================================
@@ -89,7 +90,7 @@ LIMITS = {
 # 4. ƯỚC LƯỢNG TỐC ĐỘ
 # ==============================================================================
 MIN_DENOM = 0.05                 # điểm ảnh quá sát đường chân trời (mẫu số hình học nhỏ hơn mức này) bị bỏ qua
-MIN_SAMPLES = 8                  # tối thiểu số mẫu trong vùng đo để ra kết quả cuối cùng của một xe
+MIN_SAMPLES = 6                  # tối thiểu số mẫu trong vùng đo để ra kết quả cuối cùng của một xe
 MIN_SPAN_S = 0.5                 # và tối thiểu thời gian (giây) xe ở trong vùng đo
 MAX_GAP_S = 1.0                  # mất dấu xe lâu hơn mức này thì bỏ các mẫu cũ, đo lại từ đầu
 MAX_SAMPLES_PER_TRACK = 900      # giới hạn số mẫu lưu cho mỗi xe (xe đứng lâu trong vùng đo không làm tràn bộ nhớ)
@@ -131,9 +132,15 @@ DEFAULT_FPS = 30.0               # dùng khi nguồn không báo FPS hợp lệ
 # 7. GIAO DIỆN
 # ==============================================================================
 LOOP_VIDEO_FILES = False         # video file chạy hết thì dừng (True = phát lại từ đầu)
-# 0 = không bỏ frame nào (tracker thấy đủ frame nên không đổi ID). Máy yếu sẽ chạy chậm hơn thực tế
-# nhưng tốc độ đo vẫn đúng vì mốc thời gian tính theo số frame / FPS.
+# Phát file video có hai chế độ (công tắc "Chạy mượt" trên giao diện):
+#   - chính xác: không bỏ frame nào (MAX_FRAME_SKIP = 0). Tracker thấy đủ frame nên ít đổi ID, nhưng nếu máy xử lý
+#     chậm hơn FPS của video thì video chạy chậm hơn thực tế (tốc độ đo vẫn đúng vì mốc thời gian tính theo frame / FPS).
+#   - mượt: xử lý không kịp thì bỏ bớt tối đa SMOOTH_MAX_FRAME_SKIP frame mỗi vòng để video chạy đúng tốc độ thực.
+#     Ít mẫu hơn nên xe chạy nhanh có thể không đủ mẫu để chốt; muốn đánh giá sai số thì dùng chế độ chính xác.
+# Camera trực tiếp (webcam / IP) luôn tự rớt frame nên không bị ảnh hưởng.
 MAX_FRAME_SKIP = 0
+SMOOTH_PLAYBACK_DEFAULT = True   # trạng thái ban đầu của công tắc "Chạy mượt"
+SMOOTH_MAX_FRAME_SKIP = 5
 VIDEO_PLACEHOLDER_W = 640
 VIDEO_PLACEHOLDER_H = 360
 APPEARANCE_MODE = "light"        # "light", "dark" hoặc "system"
